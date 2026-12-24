@@ -33,12 +33,14 @@ export function LoginForm() {
     <AuthLayout>
       <form className="login-form" onSubmit={submit}>
         <h1>Anmelden</h1>
+        <p className="login-intro">Für Kunden, ihre Mitarbeiter und das LORE-Team.</p>
         <label htmlFor="login-email">E-Mail-Adresse</label>
         <input id="login-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <PasswordField id="login-password" label="Passwort" autoComplete="current-password" value={password} onChange={setPassword} required />
         <FormError message={error} />
         <button className="primary" type="submit" disabled={busy}>{busy ? "Wird angemeldet …" : "Anmelden"}</button>
-        <p className="login-help">Noch kein Zugang? Ihr Kunden-Administrator oder das LORE Service-Team richtet ihn für Sie ein.</p>
+        <p className="login-help"><strong>Als Kunde zum ersten Mal hier?</strong> Öffnen Sie den Link aus Ihrer Einladung und legen Sie Ihr Passwort fest. Danach melden Sie sich hier mit Ihrer E-Mail-Adresse an.</p>
+        <p className="login-help">Noch keine Einladung? Ihr Administrator oder das LORE Service-Team schickt sie Ihnen.</p>
       </form>
     </AuthLayout>
   );

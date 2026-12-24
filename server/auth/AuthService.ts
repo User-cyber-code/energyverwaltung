@@ -86,26 +86,32 @@ export class AuthService {
    */
   async switchTenant(principal: Principal, tenantId: number): Promise<string> {
     if (principal.accessMode !== "service") throw new ForbiddenError(DENIED.serviceOnly);
-    const [tenant] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-    if (!tenant) throw new NotFoundError("Kunde nicht gefunden.");
+    await this.requireTenant(tenantId);
     const user = await this.findUser(principal.userId);
     if (!user?.active) throw new UnauthorizedError();
-    return this.issueToken(user, tenant.id);
+    return this.issueToken(user, tenantId);
+  }
+
+  /** Throws unless the customer exists. */
+  private async requireTenant(tenantId: number): Promise<void> {
+    const [tenant] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    if (!tenant) throw new NotFoundError("Kunde nicht gefunden.");
   }
 
   /**
-   * LORE staff only: shows the open customer's portal as the customer, its
+   * LORE staff only: shows the portal of the chosen (or open) customer as the customer, its
    * admin or LORE sees it. Rights shrink with the view on the server, too; the
    * account stays the same, so LORE can always switch back.
    */
-  async switchView(principal: Principal, mode: AccessMode, role: CustomerRole = "Administrator"): Promise<string> {
+  async switchView(principal: Principal, mode: AccessMode, role: CustomerRole = "Administrator", tenantId = principal.tenantId): Promise<string> {
     if (!principal.loreStaff) throw new ForbiddenError(DENIED.serviceOnly);
-    if (mode !== "service" && principal.tenantId === NO_TENANT) throw new ValidationError("Bitte zuerst einen Kunden einladen.");
+    if (tenantId !== principal.tenantId) await this.requireTenant(tenantId);
+    if (mode !== "service" && tenantId === NO_TENANT) throw new ValidationError("Bitte zuerst einen Kunden einladen.");
     const user = await this.findUser(principal.userId);
     if (!user?.active) throw new UnauthorizedError();
     return mode === "service"
-      ? this.issueToken(user, principal.tenantId)
-      : this.issueToken(user, principal.tenantId, mode === "customer" ? role : undefined, mode);
+      ? this.issueToken(user, tenantId)
+      : this.issueToken(user, tenantId, mode === "customer" ? role : undefined, mode);
   }
 
   /** Signs a user in right after they accepted an invitation. */

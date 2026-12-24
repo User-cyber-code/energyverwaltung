@@ -142,6 +142,11 @@ describe("SaaS onboarding from an empty platform", () => {
     const customer = await login(CUSTOMER.email, ADMIN_PASSWORD);
     expect((await portal.snapshot(customer)).session.canSwitchView).toBe(false);
     expect((await expectError(auth.switchView(customer, "service"))).status).toBe(403);
+    // LORE can name the customer directly; an unknown one is refused, and a customer cannot name another one.
+    const chosen = await auth.resolvePrincipal(await auth.switchView(lore, "customer", undefined, customer.tenantId));
+    expect((await portal.snapshot(chosen)).company.name).toBe(CUSTOMER.company);
+    expect((await expectError(auth.switchView(lore, "admin", undefined, 9999))).status).toBe(404);
+    expect((await expectError(auth.switchView(customer, "admin", undefined, 9999))).status).toBe(403);
     // Even a session that asks for a view cannot change a customer's own role.
     const forged = signSession({ uid: customer.userId, tid: customer.tenantId, view: "customer", role: "Leser" }, TEST_CONFIG.sessionSecret);
     expect((await auth.resolvePrincipal(forged)).accessMode).toBe("admin");

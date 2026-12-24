@@ -27,6 +27,7 @@ import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
 import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
 import { AiLetterDialog } from "./dialogs/AiLetterDialog";
+import { CustomerViewDialog } from "./dialogs/CustomerViewDialog";
 import { CompanyProfileDialog } from "./dialogs/CompanyProfileDialog";
 import { ContractDetailDialog } from "./dialogs/ContractDetailDialog";
 import { CustomersView } from "./views/CustomersView";
@@ -65,6 +66,8 @@ type OpenDialog =
   /** Separate admin login; afterwards the editor for `employee` opens. */
   | { kind: "adminLogin"; employee: EmployeeDTO | null }
   | { kind: "accessPortal" }
+  /** LORE: which customer should be shown in the customer/admin view? */
+  | { kind: "customerView"; mode: "customer" | "admin" }
   | { kind: "inviteCustomer" }
   | { kind: "invitationSent"; name: string; link: string }
   /** request = correct this request instead of filing a new one. */
@@ -148,8 +151,11 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   // ── Access ──────────────────────────────────────────────────────
 
   /** Shows the portal in another view: LORE staff keep their account, the demo signs in as the matching demo user. */
-  const switchAccess = async (mode: AccessMode, role?: CustomerRole) => {
-    if (!(await run(() => (session.demoMode ? portalApi.switchDemoAccess(mode, role) : portalApi.switchView(mode, role))))) return;
+  const switchAccess = async (mode: AccessMode, role?: CustomerRole, customer?: CustomerSummaryDTO) => {
+    // Coming from the LORE view, the customer is chosen and confirmed first.
+    if (!session.demoMode && isService && mode !== "service" && !customer) return setDialog({ kind: "customerView", mode });
+    if (!(await run(() => (session.demoMode ? portalApi.switchDemoAccess(mode, role) : portalApi.switchView(mode, role, customer?.id))))) return;
+    if (customer) closeDialog();
     // LORE lands on its customer overview; leaving LORE access leaves that page.
     setView((current) => (mode === "service" ? "Kunden" : current === "Kunden" ? "Dashboard" : current));
   };
@@ -607,6 +613,15 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
       )}
       {dialog.kind === "aiLetter" && <AiLetterDialog onClose={closeDialog} onComplete={importLetter} />}
       {dialog.kind === "accessPortal" && <AccessPortalDialog onClose={closeDialog} onSelect={onAccessPortalSelect} />}
+      {dialog.kind === "customerView" && (
+        <CustomerViewDialog
+          mode={dialog.mode}
+          customers={snapshot.customers}
+          onConfirm={(customer) => switchAccess(dialog.mode, undefined, customer)}
+          onInvite={() => setDialog({ kind: "inviteCustomer" })}
+          onClose={closeDialog}
+        />
+      )}
       {dialog.kind === "adminLogin" && (
         <AdminLoginDialog onClose={closeDialog} onLogin={(email, password) => adminLogin(email, password, dialog.employee)} />
       )}

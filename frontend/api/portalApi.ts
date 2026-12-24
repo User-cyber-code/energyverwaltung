@@ -106,9 +106,9 @@ export const portalApi = {
   load: () => request<SnapshotResponse>("GET", "/api/portal"),
 
   // ── Session ──
-  /** LORE staff: shows the open customer's portal in another view. */
-  switchView: (accessMode: AccessMode, customerRole?: CustomerRole) =>
-    request<SnapshotResponse>("POST", "/api/session/view", { accessMode, customerRole }),
+  /** LORE staff: shows the portal of the chosen (or open) customer in another view. */
+  switchView: (accessMode: AccessMode, customerRole?: CustomerRole, tenantId?: number) =>
+    request<SnapshotResponse>("POST", "/api/session/view", { accessMode, customerRole, tenantId }),
   /** Demo access switch (top bar / settings / access portal). */
   switchDemoAccess: (accessMode: AccessMode, customerRole?: CustomerRole) =>
     request<SnapshotResponse>("POST", "/api/session/demo", { accessMode, customerRole }),

@@ -152,6 +152,8 @@ export const letterTypeInput = z.enum(LETTER_TYPES).catch("Preisanpassung");
 export const accessViewInput = z.object({
   accessMode: z.enum(ACCESS_MODES),
   customerRole: z.enum(CUSTOMER_ROLES).optional(),
+  /** LORE staff: the customer to look at; empty = the one that is open. */
+  tenantId: z.number().int().positive().optional(),
 });
 
 export const credentialsInput = z.object({
