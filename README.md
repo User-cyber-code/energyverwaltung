@@ -6,11 +6,11 @@ The interface is identical to the live demo. Behind it are now a real backend, a
 - **Diagrams (UML, classes, ER, sequences):** [docs/diagrams.md](docs/diagrams.md)
 - **User access, onboarding, roadmap:** [docs/ACCESS.md](docs/ACCESS.md)
 
-## Put the demo online (link for others)
+## Put the portal online (real operation)
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/User-cyber-code/energyverwaltung)
 
-Creates a free public demo from [`render.yaml`](render.yaml). Anyone with the link can open it without an account. After 15 idle minutes it sleeps; the next visit takes about a minute and starts with fresh demo data.
+Creates the portal from [`render.yaml`](render.yaml) with login and the real database. Render asks for `DATABASE_URL` and `GEMINI_API_KEY`; both stay in Render and never in this repository. On the free plan the portal sleeps after 15 idle minutes and needs about a minute to wake up; the data is kept in the database.
 
 ## Try it in the browser (demo data)
 
@@ -33,7 +33,7 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 128 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | 129 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |

@@ -74,6 +74,13 @@ describe("AuthService", () => {
     expect((await expectError(app.services.auth.loginWithPassword("lena.schulz@muster-immobilien.de", "falsch"))).status).toBe(401);
   });
 
+  it("blocks an address after eight wrong passwords, but no other address", async () => {
+    const wrong = () => expectError(app.services.auth.loginWithPassword("niemand@example.com", "falsch-falsch"));
+    for (let i = 0; i < 8; i++) expect((await wrong()).status).toBe(401);
+    expect((await wrong()).status).toBe(429);
+    await expect(app.services.auth.loginWithPassword("lena.schulz@muster-immobilien.de", "sicheres-passwort")).resolves.toBeTypeOf("string");
+  });
+
   it("locks a deactivated employee out immediately, even with a valid session", async () => {
     const admin = await app.as("admin");
     const token = await app.services.auth.loginWithPassword("lena.schulz@muster-immobilien.de", "sicheres-passwort");

@@ -1,4 +1,4 @@
-# Checks every upload on Linux: types, lint, tests, build, and the demo start with 512 MB RAM (as on Render).
+# Checks every upload on Linux: types, lint, tests, build, and real operation with PostgreSQL and 512 MB RAM (as on Render).
 name: Check
 on:
   push:
@@ -16,10 +16,17 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-  demo:
+  hosting:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: check }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
-      DEMO_MODE: "true"
+      DATABASE_URL: postgresql://postgres:check@localhost:5432/postgres
+      DEMO_MODE: "false"
       SESSION_SECRET: only-for-this-check-only-for-this-check-0123
     steps:
       - uses: actions/checkout@v5
@@ -28,21 +35,27 @@ jobs:
       - name: Build exactly as on Render
         run: |
           set -o pipefail
-          (npm ci --include=dev && npm run build && npm run db:seed) 2>&1 | tee build.log ||
+          (npm ci --include=dev && npm run build && npm run db:migrate) 2>&1 | tee build.log ||
             { echo "::error::$(tail -n 40 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
       - run: npm run typecheck
-      - name: Start with 512 MB and use the portal
+      - name: Start with 512 MB and work with it (real operation)
         run: |
-          docker run -d --name portal --memory=512m --memory-swap=512m --cpus=0.5 --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e DEMO_MODE -e SESSION_SECRET -e NODE_OPTIONS=--max-old-space-size=384 -e PORT=10000 -e RENDER_EXTERNAL_URL=https://demo.example.com \
-            -p 10000:10000 -v "$PWD:/app" -w /app node:22.13.0-slim npm start
-          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:10000/login && break; sleep 1; done
+          PW="Check-$(openssl rand -hex 12)"; echo "::add-mask::$PW"
+          npm run account:create -- --company "Beispiel GmbH" --email check@example.com --first Eva --last Muster --password "$PW"
+          docker run -d --name portal --network host --memory=512m --memory-swap=512m --cpus=0.5 --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e DATABASE_URL -e DEMO_MODE -e SESSION_SECRET -e NODE_OPTIONS=--max-old-space-size=384 -e PORT=10000 -e RENDER_EXTERNAL_URL=https://portal.example.com \
+            -v "$PWD:/app" -w /app node:22.13.0-slim npm start
+          U=http://localhost:10000
+          for i in $(seq 1 90); do curl -sf -o /dev/null $U/login && break; sleep 1; done
           echo "ready after ${i}s"
-          curl -sf -c jar -o /dev/null http://localhost:10000/
+          test "$(curl -s -o /dev/null -w '%{http_code}' $U/api/portal)" = 401
+          curl -sf -c jar -H "Content-Type: application/json" -d "{\"email\":\"check@example.com\",\"password\":\"$PW\"}" $U/api/session/login
           # The login cookie is only sent over HTTPS; curl gets it handed over directly.
           COOKIE=$(awk 'NF>=7 {print $6"="$7}' jar | tail -n 1)
-          curl -sf -H "Cookie: $COOKIE" -o /dev/null -w "portal data %{http_code}\n" http://localhost:10000/api/portal
-          curl -sf -H "Cookie: $COOKIE" -F "file=@tests/fixtures/samples/zaehler-digital-landisgyr.jpg;type=image/jpeg" -o /dev/null -w "meter photo %{http_code}\n" http://localhost:10000/api/meter-readings/photo
+          curl -sf -H "Cookie: $COOKIE" -H "Content-Type: application/json" -o /dev/null -w "contract %{http_code}\n" \
+            -d '{"address":"Musterweg 1, Kassel","meter":"1TST001","provider":"EVD","type":"Strom"}' $U/api/supply-points
+          docker restart portal; for i in $(seq 1 90); do curl -sf -o /dev/null $U/login && break; sleep 1; done
+          curl -sf -H "Cookie: $COOKIE" $U/api/portal | grep -q 1TST001 && echo "data survives a restart"
           docker stats --no-stream portal
           test "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' portal)" = "true false"
       - if: always()

@@ -62,6 +62,13 @@ export class ConflictError extends DomainError {
   }
 }
 
+/** Too many attempts in a short time (HTTP 429). */
+export class TooManyRequestsError extends DomainError {
+  constructor(message: string) {
+    super(message, 429);
+  }
+}
+
 /** Throws a ForbiddenError with `message` unless `condition` is true. */
 export function ensureAllowed(condition: boolean, message: string): asserts condition {
   if (!condition) throw new ForbiddenError(message);
@@ -74,4 +81,5 @@ const STATUS_OF = new Map<unknown, number>([
   [ForbiddenError, 403],
   [NotFoundError, 404],
   [ConflictError, 409],
+  [TooManyRequestsError, 429],
 ]);

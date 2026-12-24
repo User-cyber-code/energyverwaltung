@@ -1,20 +1,22 @@
-# Free demo hosting on Render.com: demo data only, no keys, no customer data.
-# The free instance has 512 MB RAM and an ephemeral disk: after 15 idle minutes it
-# sleeps, wakes up in about a minute and starts again with fresh demo data.
+# Real operation on Render.com (free plan): login, real database, real document recognition.
+# The two values marked "sync: false" are typed in at Render and never stored in this repository.
 services:
   - type: web
-    name: lore-energieportal-demo
+    name: lore-energieportal
     runtime: node
     plan: free
     region: frankfurt
-    # The demo database is created here, because creating it at start needs too much memory.
-    buildCommand: npm ci --include=dev && npm run build && npm run db:seed
+    buildCommand: npm ci --include=dev && npm run build && npm run db:migrate
     startCommand: NODE_OPTIONS=--max-old-space-size=384 npm start
     healthCheckPath: /login
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: DEMO_MODE
-        value: "true"
+        value: "false"
       - key: SESSION_SECRET
         generateValue: true
       - key: NODE_VERSION

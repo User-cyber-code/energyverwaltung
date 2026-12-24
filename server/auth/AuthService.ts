@@ -14,6 +14,7 @@ import { tenants, users } from "@/server/db/schema";
 import { DEMO_USERS } from "@/server/db/seed";
 import { CUSTOMER_ROLES, type AccessMode, type CustomerRole } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
+import { LoginGuard } from "./LoginGuard";
 import { verifyPassword } from "./password";
 import { signSession, verifySession, type SessionPayload } from "./sessionToken";
 
@@ -22,6 +23,8 @@ type UserRow = typeof users.$inferSelect;
 const INVALID_LOGIN = "E-Mail-Adresse oder Passwort ist nicht korrekt.";
 
 export class AuthService {
+  private readonly guard = new LoginGuard();
+
   constructor(
     private readonly db: Database,
     private readonly config: AppConfig,
@@ -46,10 +49,18 @@ export class AuthService {
 
   /** Verifies e-mail + password and returns a session token. */
   async loginWithPassword(email: string, password: string): Promise<string> {
+    return this.signIn(email, password, () => true);
+  }
+
+  /** Checks password, account and login limit; `allowed` can exclude account types. */
+  private async signIn(email: string, password: string, allowed: (user: UserRow) => boolean): Promise<string> {
+    this.guard.check(email);
     const user = await this.findUserByEmail(email);
-    if (!user || !user.active || !(await verifyPassword(password, user.passwordHash))) {
+    if (!user || !allowed(user) || !user.active || !(await verifyPassword(password, user.passwordHash))) {
+      this.guard.failed(email);
       throw new UnauthorizedError(INVALID_LOGIN);
     }
+    this.guard.succeeded(email);
     return this.issueToken(user, await this.tenantFor(user));
   }
 
@@ -66,12 +77,7 @@ export class AuthService {
       const admin = await this.requireUserByEmail(DEMO_USERS.admin.email);
       return this.issueToken(admin, admin.tenantId!);
     }
-    const user = await this.findUserByEmail(email);
-    const allowed = user?.accountType === "customer_admin" || user?.accountType === "lore_staff";
-    if (!user || !allowed || !user.active || !(await verifyPassword(password, user.passwordHash))) {
-      throw new UnauthorizedError(INVALID_LOGIN);
-    }
-    return this.issueToken(user, await this.tenantFor(user));
+    return this.signIn(email, password, (user) => user.accountType === "customer_admin" || user.accountType === "lore_staff");
   }
 
   /**
