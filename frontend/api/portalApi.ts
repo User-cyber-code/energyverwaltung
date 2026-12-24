@@ -132,6 +132,8 @@ export const portalApi = {
   createContract: (data: ContractPayload) => request<SnapshotResponse>("POST", "/api/contracts", data),
   updateContract: (id: number, data: ContractPayload) => request<SnapshotResponse>("PUT", `/api/contracts/${id}`, data),
   deleteContract: (id: number) => request<SnapshotResponse>("DELETE", `/api/contracts/${id}`),
+  /** Removes a document attached to a contract. */
+  deleteContractFile: (id: number) => request<SnapshotResponse>("DELETE", `/api/files/${id}`),
   addSupplyPoint: (data: SupplyPointFields, file: File | null) =>
     request<SnapshotResponse & { outcome: "created" | "requested" }>("POST", "/api/supply-points", withFile(data, file)),
 
@@ -169,8 +171,8 @@ export const portalApi = {
   // ── AI ──
   analyzeInvoice: (file: File | null, scenario: InvoiceScenario) =>
     request<{ fileName: string; data: ExtractedInvoice }>("POST", "/api/ai/invoices/analyze", uploadForm(file, { scenario })),
-  importInvoice: (fileName: string, data: ExtractedInvoice) =>
-    request<SnapshotResponse>("POST", "/api/ai/invoices/import", { fileName, data }),
+  importInvoice: (fileName: string, data: ExtractedInvoice, file: File | null) =>
+    request<SnapshotResponse>("POST", "/api/ai/invoices/import", withFile({ fileName, data }, file)),
   analyzeLetter: (file: File | null, type: string) =>
     request<{ fileName: string; result: ExtractedLetter }>("POST", "/api/ai/letters/analyze", uploadForm(file, { type })),
   importLetter: (type: string, site: string, summary: string) =>
@@ -183,6 +185,7 @@ export const portalApi = {
   /** Corrects the day and/or value of a photo reading. */
   correctReading: (id: number, fields: ReadingCorrectionFields) =>
     request<SnapshotResponse & { figures: ReadingFigures }>("PUT", `/api/meter-readings/${id}`, fields),
+  deleteReading: (id: number) => request<SnapshotResponse>("DELETE", `/api/meter-readings/${id}`),
   /** Bill (PDF or page photos) → AI checks real vs. estimated readings. */
   uploadBill: (pages: File[], options: ReadingUploadOptions) =>
     request<SnapshotResponse & { outcome: BillReadingOutcome }>("POST", "/api/meter-readings/bill", readingForm(pages, options)),

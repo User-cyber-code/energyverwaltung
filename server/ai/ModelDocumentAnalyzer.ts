@@ -10,7 +10,7 @@ import type { DocumentAnalyzer, InvoiceAnalysisRequest, LetterAnalysisRequest, U
 
 const InvoiceSchema = z.object({
   companyName: z.string().describe("Rechnungsempfänger / Gesellschaft"),
-  email: z.string().describe("E-Mail-Adresse des Rechnungsempfängers, leer wenn nicht angegeben"),
+  email: z.string().describe("E-Mail-Adresse des Rechnungsempfängers (Kunde). NIE die Adresse des Versorgers oder seines Kundenservice; im Zweifel leer"),
   site: z.string().describe("Objekt- bzw. Standortbezeichnung"),
   address: z.string().describe("Lieferadresse (Straße Hausnummer, Ort)"),
   meter: z.string().describe("Zählernummer"),

@@ -33,7 +33,7 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 134 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | 142 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
@@ -52,7 +52,7 @@ Node.js ≥ 22.13 is required. On Windows, keep the project in a **short path** 
 | `GEMINI_API_KEY` | Google Gemini instead of Claude; used only when `ANTHROPIC_API_KEY` is empty. The free quota is for own tests only; portals for customers in the EU need Google's paid service. |
 | `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
 | `CONTACT_NAME`, `CONTACT_ROLE`, `CONTACT_PHONE`, `CONTACT_EMAIL` | Contact person shown to customers; empty name = hidden |
-| `GHOSTSCRIPT_PATH` | Optional: Ghostscript program; shrinks scanned PDF bills further. Photos are always shrunk (WebP), PDFs always packed (Brotli) |
+| `GHOSTSCRIPT_PATH` | Optional: Ghostscript program; shrinks scanned PDF bills further. Photos are always shrunk (WebP), PDFs always too (scans inside are scaled down, the rest is packed with Brotli) |
 | `DATABASE_URL` | PostgreSQL, e.g. Supabase (guide: [docs/SUPABASE.md](docs/SUPABASE.md)). Empty = local PGlite |
 | `DATABASE_SSL_CA` | Optional: database CA certificate, so the server certificate is verified too |
 | `SESSION_SECRET` | ≥ 32 random characters, signs the login cookie |
@@ -71,7 +71,7 @@ The browser never sees a key. The AI call runs only on the server ([`server/ai/C
 ## Meter readings from photos and bills
 
 1. **Photo of any meter** (Zählpunkte → "Zählerfoto hochladen", works with the phone camera): the AI reads the meter number and the reading, finds the meter among all buildings of the customer, stores the compressed photo with that meter and saves the reading with the date. The first reading is the start value; every later one shows the consumption since the previous real reading.
-2. **Bill** ("Abrechnung hochladen", PDF or photos of the pages): the AI reads meter, period, amount and every reading with its *Ableseart* (A customer, B network operator, C calculated, D previous bill, E estimated). The bill is stored with the meter and listed under "Rechnungen".
+2. **Bill** ("Abrechnung hochladen", PDF or photos of the pages): the AI reads meter, period, amount and every reading with its *Ableseart* (A customer, B network operator, C calculated, D previous bill, E estimated). The bill is stored with the meter's contract and listed there and under "Rechnungen". Without a meter number, MaLo-ID or address decide, but only if the match is clear. Whoever may upload can also delete bills and photos; the file and the readings taken from it go with them.
 3. **Check**: if the supplier billed an **estimated** reading (C/E) and the customer's photos prove the real value, a change request "Zählerstand (Schätzung in Abrechnung)" is filed for LORE automatically, so LORE can claim the correction.
 4. **Storage**: every file is compressed before it is stored (`stored_files`), and is unpacked again on download (`/api/files/:id`).
 
@@ -99,7 +99,7 @@ server/
   billing/           PlanLimits (enforces meters/users per plan; the plans themselves are in shared/plans.ts)
   portfolio/         PortfolioFigures: dashboard numbers, chart, deadlines, location figures – calculated from the contracts
                      MeterReadings: meter matching, real vs. estimated (Ableseart A–E), consumption, corrections
-  storage/           FileCompressor: photos → WebP (max. 1600 px), PDFs → Ghostscript (optional) + Brotli
+  storage/           FileCompressor: photos → WebP (max. 1600 px), PDFs → smaller scans inside (shrinkPdf) + Brotli
   mail/              Mailer interface: ResendMailer (production) or LogMailer (development)
   http/              apiRoute(): session → validation → service → snapshot/error
 tests/               Vitest

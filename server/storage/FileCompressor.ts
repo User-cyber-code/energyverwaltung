@@ -8,12 +8,14 @@
  *     photo shrinks to roughly a quarter of its size.
  *
  * PDFs (bills)
+ *   0. Pictures inside the PDF are made smaller and the rest is prepared for
+ *      step 2 (see shrinkPdf.ts); needs no extra program.
  *   1. If Ghostscript is installed (GHOSTSCRIPT_PATH), the PDF is rewritten
  *      with the "/ebook" preset: embedded scans and pictures are downsampled
  *      to 150 dpi, which usually saves 50–90 % on scanned bills.
  *   2. Then the bytes are packed with Brotli (built into Node.js). The file is
  *      unpacked again when it is downloaded (`restore`).
- *   Each step is kept only if it really made the file smaller.
+ *   The smallest result wins, so a file never grows.
  *
  * Everything runs on the server, so customers can upload straight from the
  * phone without any extra app.
@@ -26,6 +28,7 @@ import { promisify } from "node:util";
 import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from "node:zlib";
 import sharp from "sharp";
 import type { UploadedDocument } from "@/server/ai/DocumentAnalyzer";
+import { shrinkPdf } from "./shrinkPdf";
 
 /** How the stored bytes must be unpacked: "identity" = as is, "br" = Brotli. */
 export type StoredEncoding = "identity" | "br";
@@ -92,11 +95,12 @@ export class FileCompressor {
     };
   }
 
-  /** PDF → Ghostscript (if installed) → Brotli. */
+  /** PDF → every available method, each packed with Brotli; the smallest is stored. */
   private async compressPdf(file: UploadedDocument): Promise<CompressedFile> {
-    const rewritten = await this.ghostscript(file.bytes);
-    const smallest = rewritten && rewritten.length < file.bytes.length ? rewritten : file.bytes;
-    return FileCompressor.packed(file.name, file.mediaType, smallest, file.bytes.length);
+    const versions = [file.bytes, await shrinkPdf(file.bytes), await this.ghostscript(file.bytes)].filter((version) => version !== null);
+    return versions
+      .map((version) => FileCompressor.packed(file.name, file.mediaType, version, file.bytes.length))
+      .reduce((best, next) => (next.bytes.length < best.bytes.length ? next : best));
   }
 
   /**

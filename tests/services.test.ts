@@ -4,6 +4,7 @@ import { plans, tenants } from "@/server/db/schema";
 import type { SupplyPointInput } from "@/server/services/inputs";
 import { DEFAULT_EMPLOYEE_RIGHTS, type ContractDTO } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
+import { TEAM_SUPPORT } from "@/shared/support";
 import { allowUsers, createTestApp, expectError, type TestApp } from "./helpers";
 
 let app: TestApp;
@@ -314,19 +315,19 @@ describe("InvoiceService", () => {
     expect((await snapshot()).invoices.at(-1)).toMatchObject({ file: "Abschlag 2027", amount: "0,00 €", state: "Neu" });
   });
 
-  it("sends a document to the billing address of the legal entity and audits it", async () => {
+  it("tells the team support about a document and audits it", async () => {
     const invoice = (await snapshot()).invoices[0];
     const recipient = await app.services.invoices.send(await app.as("customer"), invoice.id);
-    expect(recipient).toBe("abrechnung@muster-immobilien.de");
+    expect(recipient).toBe(TEAM_SUPPORT.email);
     expect(app.mailer.sent).toHaveLength(1);
-    expect((await snapshot()).audit[0]).toMatchObject({ title: "Jahresabrechnung versendet" });
+    expect((await snapshot()).audit[0]).toMatchObject({ title: "Dokument an Team-Support gemeldet" });
   });
 
   it("does not claim a dispatch in real operation while no mail service is set up", async () => {
     const real = await createTestApp({ demoMode: false });
     const principal = await app.as("customer");
     const invoice = (await real.services.portal.snapshot(principal)).invoices[0];
-    expect((await expectError(real.services.invoices.send(principal, invoice.id))).message).toContain("noch nicht eingerichtet");
+    expect((await expectError(real.services.invoices.send(principal, invoice.id))).message).toContain("Platzhalter");
     expect(real.mailer.sent).toHaveLength(0);
   });
 

@@ -72,8 +72,8 @@ Recommendation: the invite link is implemented and enough for now. Once enterpri
 ## Other suggestions (roadmap)
 
 1. **Payment:** the four plans are in `shared/plans.ts` (meters and users per plan, enforced by `PlanLimits`). Still to do: Stripe Billing (subscription per tenant, webhook updates `tenants.plan_id`), and LORE changing a customer's plan in the UI.
-2. **Store documents for real:** PDFs/logos in S3/R2 (EU region), with only the reference in the database. Today only the file name and the logo as a data URL are stored.
-3. **"One Click senden"** uses the mailer too; with a mail service set up it is delivered for real (attachment upload still to do).
+2. **Store documents for real:** PDFs/logos in S3/R2 (EU region), with only the reference in the database. Today bills and photos are stored compressed in the database (`stored_files`), the logo as a data URL.
+3. **"An Team-Support"** (Rechnungen): enter the real address in `shared/support.ts`; until then nothing is sent (attachment still to do).
 4. ~~Tenant picker for LORE staff~~ – done: customer overview ("Kunden") plus a switcher in the sidebar.
 5. **Letter import as a real change request** with the recognised prices (today: audit entry only, as in the demo).
 6. **Enforce view rights for employees** (`dashboard`, `invoicesView` … currently stored, but only edit/upload rights are enforced).

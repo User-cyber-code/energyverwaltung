@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { Camera, FileText, Image as ImageIcon, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type MeterReadingDTO } from "@/shared/domain";
+import { READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { formatReading } from "@/shared/numbers";
 import type { ReadingCorrectionFields } from "../api/portalApi";
+import { BillFiles } from "../components/BillFiles";
 import { Detail } from "../components/Detail";
 import { ReadingFields } from "../components/ReadingFields";
 
@@ -28,11 +29,15 @@ export function ContractDetailDialog({
   contract,
   readings,
   files,
+  invoices,
   contact,
   canDirectEdit,
   canUpload,
   onRecordReading,
   onCorrectReading,
+  onDeleteInvoice,
+  onDeleteReading,
+  onDeleteFile,
   onClose,
   onEdit,
   onDelete,
@@ -43,6 +48,11 @@ export function ContractDetailDialog({
   readings: MeterReadingDTO[];
   /** Attached documents of the company; the dialog shows those of this contract. */
   files: ContractFileDTO[];
+  /** All bills of the company; the dialog shows those of this contract. */
+  invoices: InvoiceDTO[];
+  onDeleteInvoice: (invoice: InvoiceDTO) => void;
+  onDeleteReading: (reading: MeterReadingDTO) => void;
+  onDeleteFile: (file: ContractFileDTO) => void;
   /** Contact person at LORE, if one is configured. */
   contact: ContactDTO | null;
   canDirectEdit: boolean;
@@ -58,6 +68,7 @@ export function ContractDetailDialog({
 }) {
   /** Photo reading whose correction fields are open. */
   const [editingId, setEditingId] = useState<number | null>(null);
+  const bills = invoices.filter((invoice) => contract && invoice.contractId === contract.id);
   return (
     <Dialog open={!!contract} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="contract-dialog">
@@ -90,8 +101,24 @@ export function ContractDetailDialog({
           <Detail label="Kündigungsfrist" value={contract?.cancellation || ""} />
         </div>
         {files.filter((file) => file.contractId === contract?.id).map((file) => (
-          <a className="contract-file" key={file.id} href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><FileText size={16} /> {file.fileName}</a>
+          <div className="contract-file-row" key={file.id}>
+            <a className="contract-file" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><FileText size={16} /> {file.fileName}</a>
+            {canDirectEdit && <button className="delete-icon" aria-label={`${file.fileName} löschen`} title="Löschen" onClick={() => onDeleteFile(file)}><Trash2 size={14} /></button>}
+          </div>
         ))}
+        {contract && (
+          <div className="reading-history">
+            <div className="reading-history-head"><strong>Rechnungen</strong></div>
+            {bills.map((bill) => (
+              <div className="contract-bill" key={bill.id}>
+                <span><strong>{bill.file}</strong><small>{bill.date} · {bill.amount} · {bill.state}</small></span>
+                <BillFiles invoice={bill} />
+                {canUpload && <button className="delete-icon" aria-label={`${bill.file} löschen`} title="Löschen" onClick={() => onDeleteInvoice(bill)}><Trash2 size={14} /></button>}
+              </div>
+            ))}
+            {bills.length === 0 && <p className="empty-note">Noch keine Rechnung zu diesem Vertrag.</p>}
+          </div>
+        )}
         {contract && (
           <div className="reading-history">
             <div className="reading-history-head">
@@ -116,6 +143,11 @@ export function ContractDetailDialog({
                 {canUpload && reading.source === "foto" && (
                   <button aria-label={`Zählerstand vom ${reading.readOn} korrigieren`} title="Korrigieren" onClick={() => setEditingId(editingId === reading.id ? null : reading.id)}>
                     <Pencil size={14} />
+                  </button>
+                )}
+                {canUpload && (reading.source === "foto" || !reading.fileUrl) && (
+                  <button className="delete-icon" aria-label={`Zählerstand vom ${reading.readOn} löschen`} title="Löschen" onClick={() => onDeleteReading(reading)}>
+                    <Trash2 size={14} />
                   </button>
                 )}
                 {editingId === reading.id && (

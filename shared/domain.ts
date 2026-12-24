@@ -151,6 +151,10 @@ export type InvoiceDTO = {
   date: string;
   amount: string;
   state: string;
+  /** The contract the bill belongs to, if known. */
+  contractId: number | null;
+  /** The stored document (several entries for photographed pages); empty for entries without a file. */
+  files: { id: number; fileName: string; originalBytes: number; storedBytes: number }[];
 };
 
 /** Form "Neuen Zählpunkt & Vertrag hinzufügen". */

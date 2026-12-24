@@ -1,11 +1,13 @@
-/** Document centre: annual bills, AI recognition entry point and one-click dispatch. */
-import { Download, FileText, Pencil, Send, Sparkles, Upload } from "lucide-react";
+/** Document centre: bills with their file and contract, AI recognition entry point, team support. */
+import { Download, FileText, Pencil, Send, Sparkles, Trash2, Upload } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { InvoiceDTO, LegalEntityDTO } from "@/shared/domain";
+import type { ContractDTO, InvoiceDTO } from "@/shared/domain";
+import { TEAM_SUPPORT } from "@/shared/support";
+import { BillFiles } from "../components/BillFiles";
 import { showMessage } from "../components/Messages";
 import { PageHead } from "../components/PageHead";
 
-/** Document list with AI upload and one-click dispatch. */
+/** Document list with AI upload; every document can be opened, sent to the support and deleted. */
 export function InvoicesView({
   rows,
   year,
@@ -14,9 +16,11 @@ export function InvoicesView({
   isService,
   canUpload,
   demoMode,
-  entities,
+  contracts,
+  onOpenContract,
   onAiUpload,
   onSend,
+  onDelete,
 }: {
   rows: InvoiceDTO[];
   year: string;
@@ -27,12 +31,12 @@ export function InvoicesView({
   canUpload: boolean;
   /** The collective download exists only as a demo so far. */
   demoMode: boolean;
-  entities: LegalEntityDTO[];
+  contracts: ContractDTO[];
+  onOpenContract: (contract: ContractDTO) => void;
   onAiUpload: () => void;
   onSend: (invoice: InvoiceDTO) => void;
+  onDelete: (invoice: InvoiceDTO) => void;
 }) {
-  /** Finds the legal entity that owns a site (for name and billing e-mail). */
-  const entityForSite = (site: string) => entities.find((entity) => entity.sites.includes(site));
   return (
     <>
       <PageHead
@@ -84,14 +88,14 @@ export function InvoicesView({
           </div>
         </div>
         {rows.map((x) => {
-          const entity = entityForSite(x.site);
+          const contract = contracts.find((c) => c.id === x.contractId);
           return (
             <div className="invoice-row invoice-action-row" key={x.id}>
               <button className="invoice-main" onClick={() => onEdit(x)}>
                 <div className="pdf">PDF</div>
                 <span>
                   <strong>{x.file}</strong>
-                  <small>{x.site} · {entity?.name || "Gesellschaft offen"}</small>
+                  <small>{x.site}{contract ? "" : " · keinem Vertrag zugeordnet"}</small>
                 </span>
                 <span>{x.date}</span>
                 <span>
@@ -100,18 +104,21 @@ export function InvoicesView({
                 <span className={x.state === "Neu" ? "new" : "checked"}>{x.state}</span>
                 {isService ? <Pencil size={17} /> : <FileText size={17} />}
               </button>
-              <button
-                className="send-invoice"
-                disabled={!entity?.email}
-                title={entity?.email || "Keine E-Mail hinterlegt"}
-                onClick={() => entity?.email && onSend(x)}
-              >
+              <button className="send-invoice" title={TEAM_SUPPORT.email} onClick={() => onSend(x)}>
                 <Send size={15} />
-                <span><strong>One Click senden</strong><small>{entity?.email || "E-Mail fehlt"}</small></span>
+                <span><strong>An Team-Support</strong><small>{TEAM_SUPPORT.email}</small></span>
               </button>
+              <div className="invoice-links">
+                {contract && <button onClick={() => onOpenContract(contract)}>Vertrag {contract.number} · Zähler {contract.meter}</button>}
+                <BillFiles invoice={x} />
+                {canUpload && <button className="danger" onClick={() => onDelete(x)}><Trash2 size={14} /> Löschen</button>}
+              </div>
             </div>
           );
         })}
+        {TEAM_SUPPORT.placeholder && rows.length > 0 && (
+          <p className="support-note">Hinweis: {TEAM_SUPPORT.email} ist ein Platzhalter. Diese E-Mail-Adresse wird später geändert.</p>
+        )}
       </section>
     </>
   );

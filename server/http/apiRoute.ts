@@ -93,13 +93,13 @@ export function idParam(params: Record<string, string>): number {
   return id;
 }
 
-/** Sends a stored file inline (opens in the browser); private, never cached by proxies. */
+/** Sends a stored file inline (opens in the browser); never cached, so a deleted file is gone at once. */
 function fileResponse(file: FileBody): NextResponse {
   return new NextResponse(Buffer.from(file.bytes), {
     headers: {
       "Content-Type": file.mediaType,
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
-      "Cache-Control": "private, max-age=3600",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });

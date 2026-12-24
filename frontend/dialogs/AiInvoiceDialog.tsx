@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { showMessage } from "../components/Messages";
 import { germanDay, isoDay, todayIso } from "../components/ReadingFields";
 import type { ContractDTO, ExtractedInvoice, InvoiceScenario, LegalEntityDTO } from "@/shared/domain";
+import { contractOfBill } from "@/shared/billMatch";
 import { normalizeKey } from "@/shared/text";
 import { portalApi } from "../api/portalApi";
 
@@ -47,7 +48,7 @@ export function AiInvoiceDialog({
   demoMode: boolean;
   onClose: () => void;
   /** Imports the reviewed data; resolves true when the server accepted it. */
-  onImport: (fileName: string, data: ExtractedInvoice) => Promise<boolean>;
+  onImport: (fileName: string, data: ExtractedInvoice, file: File | null) => Promise<boolean>;
 }) {
   const [phase, setPhase] = useState<Phase>("upload");
   const [file, setFile] = useState<File | null>(null);
@@ -76,7 +77,7 @@ export function AiInvoiceDialog({
 
   /** Hands the (possibly corrected) data to the import. */
   const complete = async () => {
-    if (data && (await onImport(fileName, data))) {
+    if (data && (await onImport(fileName, data, file))) {
       setPhase("upload");
       setFile(null);
       setFileName("");
@@ -84,7 +85,7 @@ export function AiInvoiceDialog({
   };
 
   const matchedEntity = data && entities.find((entity) => normalizeKey(entity.name) === normalizeKey(data.companyName));
-  const meterExists = !!data && contracts.some((contract) => normalizeKey(contract.meter) === normalizeKey(data.meter));
+  const contract = data && contractOfBill(data, contracts, entities);
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -132,10 +133,10 @@ export function AiInvoiceDialog({
               <span><small>GESELLSCHAFTS-ABGLEICH</small><strong>{matchedEntity ? "Bestehende Gesellschaft erkannt" : "Neue Gesellschaft erkannt"}</strong><p>{matchedEntity ? `${matchedEntity.name} · ${matchedEntity.email}` : data.companyName ? `${data.companyName} wird${data.email ? ` mit der E-Mail ${data.email}` : ""} neu angelegt.` : "Bitte unten den Namen der Gesellschaft eintragen."}</p></span>
               <b>{matchedEntity ? "ZUORDNEN" : "ERSTELLEN"}</b>
             </div>
-            <div className={`entity-match ${meterExists ? "matched" : "new"}`}>
+            <div className={`entity-match ${contract ? "matched" : "new"}`}>
               <div><Zap /></div>
-              <span><small>ZÄHLPUNKT-ABGLEICH</small><strong>{meterExists ? "Zählpunkt bereits vorhanden" : "Neuer Zählpunkt erkannt"}</strong><p>{data.meter} · {data.address}</p></span>
-              <b>{meterExists ? "VERKNÜPFEN" : "+1 ZÄHLPUNKT"}</b>
+              <span><small>VERTRAGS-ABGLEICH</small><strong>{contract ? "Passender Vertrag gefunden" : "Neuer Zählpunkt erkannt"}</strong><p>{contract ? `Die Rechnung wird bei Vertrag ${contract.number} gespeichert: ${contract.site} · Zähler ${contract.meter}` : `${data.meter || "Zählernummer fehlt"} · ${data.address}. Es wird ein neuer Vertrag angelegt.`}</p></span>
+              <b>{contract ? "VERKNÜPFEN" : "+1 ZÄHLPUNKT"}</b>
             </div>
             <div className="ai-extracted-grid">
               {EXTRACTED_FIELDS.map(([key, label]) => (

@@ -47,7 +47,7 @@ export function createServices({ db, config, mailer, analyzer }: ServiceDependen
     changeRequests,
     employees: new EmployeeService(db, invitations),
     invitations,
-    ai: new AiDocumentService(db, analyzer),
+    ai: new AiDocumentService(db, analyzer, compressor),
     readings: new MeterReadingService(db, analyzer, compressor, changeRequests),
     quota,
     demo: new DemoService(db),

@@ -14,12 +14,14 @@ export async function storeFile(
   contractId: number | null,
   kind: StoredFileKind,
   file: CompressedFile,
+  invoiceId: number | null = null,
 ): Promise<number> {
   const [row] = await db
     .insert(storedFiles)
     .values({
       tenantId: principal.tenantId,
       contractId,
+      invoiceId,
       kind,
       fileName: file.fileName,
       mediaType: file.mediaType,

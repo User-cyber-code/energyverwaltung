@@ -225,6 +225,8 @@ export const invoices = pgTable(
     date: text("date").notNull(),
     amount: text("amount").notNull().default("0,00 €"),
     state: text("state").notNull().default("Neu"),
+    /** The contract (meter) the bill belongs to; NULL if unknown or deleted. */
+    contractId: integer("contract_id").references(() => contracts.id, { onDelete: "set null" }),
   },
   (t) => [index("invoices_tenant_idx").on(t.tenantId)],
 ).enableRLS();
@@ -242,6 +244,8 @@ export const storedFiles = pgTable(
     tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
     /** The meter (contract) the file belongs to; NULL if the meter was deleted. */
     contractId: integer("contract_id").references(() => contracts.id, { onDelete: "set null" }),
+    /** The bill this file (or page) belongs to; deleted together with it. */
+    invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     /** "meter_photo", "bill" or "evidence" (see server/storage/storeFile.ts). */
     kind: text("kind").notNull(),
     fileName: text("file_name").notNull(),

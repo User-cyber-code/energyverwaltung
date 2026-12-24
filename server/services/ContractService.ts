@@ -6,7 +6,7 @@
  * themselves as long as their package has room; beyond the package a new
  * meter becomes a request LORE must approve.
  */
-import { and, count, eq, ne, sql } from "drizzle-orm";
+import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
 import type { UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ConflictError, ensureAllowed, NotFoundError } from "@/server/core/errors";
@@ -51,15 +51,29 @@ export class ContractService {
     });
   }
 
-  /** Deletes a contract with its readings and attached documents. */
+  /** Deletes a contract with its readings, photos and attached documents. Bills stay under "Rechnungen". */
   async remove(principal: Principal, id: number): Promise<void> {
     ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const contract = await this.requireOwned(db, principal, id);
-      await db.delete(storedFiles).where(and(eq(storedFiles.contractId, id), eq(storedFiles.kind, "evidence")));
+      await db.delete(storedFiles).where(and(eq(storedFiles.contractId, id), isNull(storedFiles.invoiceId)));
       await db.delete(contracts).where(eq(contracts.id, id));
       await AuditLog.record(db, principal, "Vertrag gelöscht", `${contract.number} · ${contract.meter} · ${contract.site}`);
+    });
+  }
+
+  /** Deletes a document that was attached to a contract. */
+  async removeDocument(principal: Principal, fileId: number): Promise<void> {
+    ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
+    await this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const [file] = await db
+        .delete(storedFiles)
+        .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId), eq(storedFiles.kind, "evidence")))
+        .returning({ fileName: storedFiles.fileName });
+      if (!file) throw new NotFoundError("Datei nicht gefunden.");
+      await AuditLog.record(db, principal, "Dokument gelöscht", file.fileName);
     });
   }
 

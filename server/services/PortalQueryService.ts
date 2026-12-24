@@ -59,7 +59,7 @@ export class PortalQueryService {
     if (!tenantRow && principal.accessMode === "service") return this.emptyPlatform(principal);
     if (!tenantRow) throw new NotFoundError("Kunde nicht gefunden.");
 
-    const [locationRows, contractRows, invoiceRows, requestRows, auditRows, entityRows, employeeRows, billRows, [accounts], readingRows, quotaRequests, contractFiles] =
+    const [locationRows, contractRows, invoiceRows, requestRows, auditRows, entityRows, employeeRows, billRows, [accounts], readingRows, quotaRequests, contractFiles, billFiles] =
       await Promise.all([
         this.db.select().from(locations).where(eq(locations.tenantId, tenantId)).orderBy(asc(locations.id)),
         this.db.select().from(contracts).where(eq(contracts.tenantId, tenantId)).orderBy(asc(contracts.id)),
@@ -97,6 +97,17 @@ export class PortalQueryService {
           .from(storedFiles)
           .where(and(eq(storedFiles.tenantId, tenantId), eq(storedFiles.kind, "evidence"), isNotNull(storedFiles.contractId)))
           .orderBy(asc(storedFiles.id)),
+        this.db
+          .select({
+            invoiceId: storedFiles.invoiceId,
+            id: storedFiles.id,
+            fileName: storedFiles.fileName,
+            originalBytes: storedFiles.originalBytes,
+            storedBytes: storedFiles.storedBytes,
+          })
+          .from(storedFiles)
+          .where(and(eq(storedFiles.tenantId, tenantId), isNotNull(storedFiles.invoiceId)))
+          .orderBy(asc(storedFiles.id)),
       ]);
 
     const contractList = contractRows.map(toContractDTO);
@@ -113,7 +124,9 @@ export class PortalQueryService {
       contracts: contractList,
       contractFiles,
       contact: this.contact,
-      invoices: invoiceRows.map(toInvoiceDTO),
+      invoices: invoiceRows.map((row) =>
+        toInvoiceDTO(row, billFiles.filter((file) => file.invoiceId === row.id).map(({ id, fileName, originalBytes, storedBytes }) => ({ id, fileName, originalBytes, storedBytes }))),
+      ),
       changeRequests: requestRows.map(toChangeRequestDTO),
       audit: auditRows.map(toAuditEntryDTO),
       entities: entityRows.map(toLegalEntityDTO),

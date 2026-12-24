@@ -51,7 +51,7 @@ export const toLocationDTO = (row: typeof locations.$inferSelect, figures: Locat
 export const toContractDTO = (row: typeof contracts.$inferSelect): ContractDTO => withoutTenant(row);
 
 /** Database row → document DTO. */
-export const toInvoiceDTO = (row: typeof invoices.$inferSelect): InvoiceDTO => withoutTenant(row);
+export const toInvoiceDTO = (row: typeof invoices.$inferSelect, files: InvoiceDTO["files"]): InvoiceDTO => ({ ...withoutTenant(row), files });
 
 /** Database row → legal entity DTO. */
 export const toLegalEntityDTO = (row: typeof legalEntities.$inferSelect): LegalEntityDTO => withoutTenant(row);

@@ -27,7 +27,7 @@ import {
   type ReadingFigures,
   type StorageInfo,
 } from "@/shared/domain";
-import { formatReading } from "@/shared/numbers";
+import { formatReading, formatSize } from "@/shared/numbers";
 import type { ReadingCorrectionFields, ReadingUploadOptions } from "../api/portalApi";
 import { QuotaRequestForm, quotaText } from "../components/MeterQuota";
 import { ReadingFields, todayIso, type SaveReading } from "../components/ReadingFields";
@@ -41,9 +41,8 @@ const MIN_ANALYSIS_MS = 1200;
 
 /** "140 KB → 31 KB · 78 % kleiner gespeichert" */
 function storageNote({ originalBytes, storedBytes }: StorageInfo): string {
-  const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
   const saved = Math.round((1 - storedBytes / originalBytes) * 100);
-  return `${kb(originalBytes)} → ${kb(storedBytes)} · ${saved} % kleiner gespeichert`;
+  return `${formatSize(originalBytes)} → ${formatSize(storedBytes)} · ${saved} % kleiner gespeichert`;
 }
 
 type Phase = "upload" | "analyzing" | "result";

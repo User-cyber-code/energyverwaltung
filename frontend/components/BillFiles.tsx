@@ -1,0 +1,20 @@
+/** Links to the stored pages of a bill, with the space they take. */
+import { FileText } from "lucide-react";
+import type { InvoiceDTO } from "@/shared/domain";
+import { formatSize } from "@/shared/numbers";
+
+export function BillFiles({ invoice }: { invoice: InvoiceDTO }) {
+  const { files } = invoice;
+  if (files.length === 0) return <small className="bill-no-file">Keine Datei gespeichert</small>;
+  const sum = (key: "originalBytes" | "storedBytes") => files.reduce((total, file) => total + file[key], 0);
+  return (
+    <span className="bill-files">
+      {files.map((file, index) => (
+        <a key={file.id} href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">
+          <FileText size={14} /> {files.length === 1 ? "Öffnen" : `Seite ${index + 1}`}
+        </a>
+      ))}
+      <small>{formatSize(sum("originalBytes"))} → {formatSize(sum("storedBytes"))}</small>
+    </span>
+  );
+}

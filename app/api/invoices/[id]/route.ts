@@ -1,4 +1,4 @@
-/** PUT / DELETE /api/invoices/:id – service team maintains documents. */
+/** PUT / DELETE /api/invoices/:id – the service team edits, whoever may upload may also delete. */
 import { apiRoute, idParam, mutate, parseBody } from "@/server/http/apiRoute";
 import { invoiceInput } from "@/server/services/inputs";
 

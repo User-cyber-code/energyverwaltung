@@ -18,3 +18,8 @@ export function parseReading(text: string): number | null {
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(value)) return Number(value.replaceAll(".", "").replace(",", "."));
   return /^\d+([.,]\d+)?$/.test(value) ? Number(value.replace(",", ".")) : null;
 }
+
+/** 34012 → "33 KB". */
+export function formatSize(bytes: number): string {
+  return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("de-DE")} KB`;
+}

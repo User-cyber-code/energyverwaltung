@@ -133,6 +133,7 @@ export class MeterReadingService {
         provider: "",
       });
       const fileId = await storeFile(db, principal, contract.id, "meter_photo", compressed);
+      const replaced = (await this.readingsOf(db, contract.id)).find((r) => r.source === "foto" && r.readOn === readOn)?.fileId;
       const saved = await MeterReadingService.saveReading(db, principal, {
         contractId: contract.id,
         readOn,
@@ -144,6 +145,9 @@ export class MeterReadingService {
         usedForBilling: null,
         fileId,
       });
+
+      // A second photo of the same day replaces the first one.
+      if (replaced) await db.delete(storedFiles).where(eq(storedFiles.id, replaced));
 
       const figures = await this.figuresOf(db, saved);
       const { previous } = figures;
@@ -197,6 +201,23 @@ export class MeterReadingService {
     });
   }
 
+  /** Deletes a photo reading together with its photo. Readings of a bill go with the bill. */
+  async remove(principal: Principal, readingId: number): Promise<void> {
+    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    await this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const [reading] = await db
+        .select()
+        .from(meterReadings)
+        .where(and(eq(meterReadings.id, readingId), eq(meterReadings.tenantId, principal.tenantId)));
+      if (!reading) throw new NotFoundError("Zählerstand nicht gefunden.");
+      if (reading.source !== "foto" && reading.fileId) throw new ValidationError("Dieser Zählerstand gehört zu einer Rechnung. Bitte die Rechnung löschen.");
+      await db.delete(meterReadings).where(eq(meterReadings.id, readingId));
+      if (reading.fileId) await db.delete(storedFiles).where(eq(storedFiles.id, reading.fileId));
+      await AuditLog.record(db, principal, "Zählerstand gelöscht", `${germanFromIso(reading.readOn)} · ${formatReading(reading.value, 3)} ${reading.unit}`);
+    });
+  }
+
   /** Reads a bill, stores it with its meter and checks every billed reading. */
   async importBill(principal: Principal, pages: UploadedDocument[], options: MeterUploadOptions): Promise<BillReadingOutcome> {
     const caps = capabilities(principal);
@@ -215,8 +236,20 @@ export class MeterReadingService {
         provider: extracted.provider,
         malo: extracted.malo,
       });
+      const [invoice] = await db
+        .insert(invoices)
+        .values({
+          tenantId: principal.tenantId,
+          file: pages[0].name,
+          site: contract.site,
+          date: germanFromIso(MeterReadingService.today()),
+          amount: extracted.amount || "0,00 €",
+          state: caps.isService ? "Geprüft" : "In Prüfung",
+          contractId: contract.id,
+        })
+        .returning({ id: invoices.id });
       const fileIds: number[] = [];
-      for (const file of compressed) fileIds.push(await storeFile(db, principal, contract.id, "bill", file));
+      for (const file of compressed) fileIds.push(await storeFile(db, principal, contract.id, "bill", file, invoice.id));
 
       // The customer's own photos are the proof of the real values.
       const photos = (await this.readingsOf(db, contract.id)).filter((r) => r.source === "foto");
@@ -291,14 +324,6 @@ export class MeterReadingService {
         }
       }
 
-      await db.insert(invoices).values({
-        tenantId: principal.tenantId,
-        file: pages[0].name,
-        site: contract.site,
-        date: germanFromIso(MeterReadingService.today()),
-        amount: extracted.amount || "0,00 €",
-        state: caps.isService ? "Geprüft" : "In Prüfung",
-      });
       await AuditLog.record(
         db,
         principal,

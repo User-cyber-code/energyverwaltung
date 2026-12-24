@@ -10,6 +10,7 @@ import type {
   AccessMode,
   ChangeRequestDTO,
   ContractDTO,
+  ContractFileDTO,
   EmployeeDTO,
   CustomerRole,
   CustomerSummaryDTO,
@@ -18,10 +19,12 @@ import type {
   InvoiceDTO,
   LocationDTO,
   LocationFieldsDTO,
+  MeterReadingDTO,
   PortalSnapshot,
   SupplyPointFields,
 } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
+import { TEAM_SUPPORT } from "@/shared/support";
 import { portalApi, type EmployeePayload, type ReadingCorrectionFields } from "./api/portalApi";
 import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
@@ -305,15 +308,29 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     }
   };
 
-  /** Sends a document to the billing e-mail of its legal entity. */
+  /** Asks first, then deletes one uploaded document. */
+  const deleteUpload = async (title: string, text: string, remove: () => ReturnType<typeof portalApi.deleteInvoice>) => {
+    if (await askConfirm(title, `${text} Das kann nicht rückgängig gemacht werden.`, "Löschen")) await run(remove);
+  };
+  const deleteInvoice = (invoice: InvoiceDTO) =>
+    deleteUpload("Rechnung löschen?", `„${invoice.file}“ wird mit den daraus gelesenen Zählerständen gelöscht. Der Vertrag bleibt bestehen.`, () => portalApi.deleteInvoice(invoice.id));
+  const deleteReading = (reading: MeterReadingDTO) =>
+    deleteUpload("Zählerstand löschen?", `Der Zählerstand vom ${reading.readOn} wird${reading.fileUrl ? " mit seinem Foto" : ""} gelöscht.`, () => portalApi.deleteReading(reading.id));
+  const deleteContractFile = (file: ContractFileDTO) =>
+    deleteUpload("Dokument löschen?", `„${file.fileName}“ wird gelöscht.`, () => portalApi.deleteContractFile(file.id));
+
+  /** Tells the LORE team support about a document. */
   const sendInvoice = async (invoice: InvoiceDTO) => {
+    if (TEAM_SUPPORT.placeholder && !session.demoMode) {
+      return showMessage("Die Support-Adresse ist ein Platzhalter und wird später eingetragen. Es wurde nichts gesendet.", { title: "Noch nicht verfügbar", tone: "info" });
+    }
     const result = await run(() => portalApi.sendInvoice(invoice.id));
     if (result) showMessage(`${invoice.file} wurde an ${result.recipient} gesendet.`, { title: "Versand erfolgreich", tone: "success" });
   };
 
   /** Imports AI-recognised invoice data; returns whether it succeeded. */
-  const importInvoice = async (fileName: string, data: ExtractedInvoice) => {
-    const imported = await run(() => portalApi.importInvoice(fileName, data));
+  const importInvoice = async (fileName: string, data: ExtractedInvoice, file: File | null) => {
+    const imported = await run(() => portalApi.importInvoice(fileName, data, file));
     if (imported) closeDialog();
     return imported !== null;
   };
@@ -497,9 +514,11 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               isService={isService}
               canUpload={canUpload}
               demoMode={session.demoMode}
-              entities={snapshot.entities}
+              contracts={snapshot.contracts}
+              onOpenContract={openContract}
               onAiUpload={() => setDialog({ kind: "aiInvoice" })}
               onSend={sendInvoice}
+              onDelete={deleteInvoice}
             />
           )}
           {activeView === "KI-Center" && (
@@ -559,6 +578,10 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
         canDirectEdit={canDirectEdit}
         canUpload={canUpload}
         onRecordReading={recordReading}
+        invoices={snapshot.invoices}
+        onDeleteInvoice={deleteInvoice}
+        onDeleteReading={deleteReading}
+        onDeleteFile={deleteContractFile}
         onCorrectReading={async (id, fields) => (await correctReading(id, fields)) !== null}
         onClose={() => setSelectedId(null)}
         onEdit={(contract) => {

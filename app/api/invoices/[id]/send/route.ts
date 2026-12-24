@@ -1,4 +1,4 @@
-/** POST /api/invoices/:id/send – "One Click senden" to the legal entity's billing e-mail. */
+/** POST /api/invoices/:id/send – tells the LORE team support about the document. */
 import { apiRoute, idParam } from "@/server/http/apiRoute";
 
 export const POST = apiRoute(async ({ params, services, principal }) => {

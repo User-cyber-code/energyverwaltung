@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { FileCompressor } from "@/server/storage/FileCompressor";
 
@@ -70,6 +71,32 @@ describe("FileCompressor", () => {
     expect(stored.mediaType).toBe("application/pdf");
     expect(stored.bytes.length).toBeLessThan(pdf.length * 0.2);
     expect(Buffer.from(FileCompressor.restore(stored.encoding, stored.bytes)).equals(Buffer.from(pdf))).toBe(true);
+  });
+
+  it("shrinks the scans inside a PDF and keeps its pages and text", async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const scan = await sharp(sample("schlussrechnung-seite-2.jpg").bytes).resize({ width: 2480 }).jpeg({ quality: 92 }).toBuffer();
+    for (const text of ["Rechnung Seite 1", "Rechnung Seite 2"]) {
+      const page = pdf.addPage([595, 842]);
+      page.drawImage(await pdf.embedJpg(scan), { x: 0, y: 0, width: 595, height: 842 });
+      page.drawText(text, { x: 40, y: 800, size: 12, font });
+    }
+    const original = await pdf.save();
+    const stored = await compressor.compress({ name: "Scan.pdf", mediaType: "application/pdf", bytes: original });
+    expect(stored.bytes.length).toBeLessThan(original.length * 0.5);
+
+    const restored = await PDFDocument.load(FileCompressor.restore(stored.encoding, stored.bytes));
+    expect(restored.getPageCount()).toBe(2);
+    const bytes = Buffer.from(await restored.save({ useObjectStreams: false })).toString("latin1");
+    expect(bytes).toContain("/Height 1600");
+    expect(bytes).toContain(Buffer.from("Rechnung Seite 2").toString("hex").toUpperCase());
+  });
+
+  it("never rewrites a signed PDF", async () => {
+    const signed = Buffer.concat([uncompressedPdf(), Buffer.from("\n/ByteRange [0 1 2 3]")]);
+    const stored = await compressor.compress({ name: "Signiert.pdf", mediaType: "application/pdf", bytes: signed });
+    expect(Buffer.from(FileCompressor.restore(stored.encoding, stored.bytes)).equals(signed)).toBe(true);
   });
 
   it("does not pack a file that Brotli cannot shrink", async () => {

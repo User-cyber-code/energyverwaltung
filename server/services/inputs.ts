@@ -122,7 +122,8 @@ export const extractedInvoiceInput = z.object({
   /** Bills rarely name the building; empty = taken from the known meter or address. */
   site: text,
   address: text,
-  meter: requiredText("Bitte die Zählernummer prüfen."),
+  /** May be empty when the address already leads to one contract. */
+  meter: text,
   malo: text,
   provider: text,
   type: z.string().trim().default("Strom"),
