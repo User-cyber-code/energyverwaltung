@@ -13,3 +13,4 @@ next-env.d.ts
 docs/screenshots/*
 !docs/screenshots/4[5-9]-*.png
 !docs/screenshots/5[0-3]-*.png
+.omc/
