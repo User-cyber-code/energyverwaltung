@@ -1,9 +1,10 @@
 /** Left navigation: brand, company pill, menu, managed-service card and profile. */
 import Image from "next/image";
-import { Building2, ChevronRight, ChevronsUpDown, CircleHelp, Smartphone, Sparkles, Zap } from "lucide-react";
+import { Building2, ChevronRight, ChevronsUpDown, CircleHelp, LogOut, Smartphone, Sparkles, Zap } from "lucide-react";
 import { canPromptInstall, promptInstall } from "../pwa/installPrompt";
 import type { CompanyProfileDTO, ContactDTO, SessionDTO } from "@/shared/domain";
 import { showMessage } from "../components/Messages";
+import { LegalLinks } from "../standalone/LegalLinks";
 import { LORE_NAVIGATION, NAVIGATION, type View } from "../navigation";
 
 /** "Jana Berg" → "JB". */
@@ -35,6 +36,7 @@ export function Sidebar({
   onNavigate,
   onEditCompany,
   customerCount,
+  onLogout,
 }: {
   /** Mobile drawer state. */
   open: boolean;
@@ -48,6 +50,8 @@ export function Sidebar({
   onEditCompany: () => void;
   /** LORE only: number of customers (shown on the "Kunden" entry). */
   customerCount: number;
+  /** Missing in the demo, which has no sign-in. */
+  onLogout?: () => void;
 }) {
   const profile = profileOf(session);
   const isService = session.accessMode === "service";
@@ -121,6 +125,12 @@ export function Sidebar({
         </span>
         <ChevronRight size={16} />
       </button>
+      {onLogout && (
+        <button className="support logout" onClick={onLogout}>
+          <LogOut size={18} /> Abmelden
+        </button>
+      )}
+      <LegalLinks />
     </aside>
   );
 }

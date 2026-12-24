@@ -33,7 +33,7 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 129 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | 134 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
@@ -65,6 +65,8 @@ Node.js ≥ 22.13 is required. On Windows, keep the project in a **short path** 
 | `ANDROID_CERT_SHA256`, `IOS_APP_ID` | Let invitation links open the store app directly |
 
 The browser never sees a key. The AI call runs only on the server ([`server/ai/ClaudeDocumentAnalyzer.ts`](server/ai/ClaudeDocumentAnalyzer.ts)).
+
+**Impressum and Datenschutz:** fill in the operator in [`shared/legal.ts`](shared/legal.ts); until then `/impressum` and `/datenschutz` are marked as a draft. Have both texts checked by a lawyer.
 
 ## Meter readings from photos and bills
 

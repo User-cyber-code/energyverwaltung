@@ -27,6 +27,7 @@ import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
 import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
 import { AiLetterDialog } from "./dialogs/AiLetterDialog";
+import { contractMatches, locationMatches, searchPortal, type SearchHit } from "./search";
 import { CustomerViewDialog } from "./dialogs/CustomerViewDialog";
 import { CompanyProfileDialog } from "./dialogs/CompanyProfileDialog";
 import { ContractDetailDialog } from "./dialogs/ContractDetailDialog";
@@ -129,13 +130,14 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
 
   const selected = contracts.find((c) => c.id === selectedId) ?? null;
   const filteredLocations = useMemo(
-    () => locations.filter((l) => `${l.name} ${l.address}`.toLowerCase().includes(query.toLowerCase())),
+    () => locations.filter((l) => locationMatches(query, l)),
     [query, locations],
   );
   const filteredContracts = useMemo(
-    () => contracts.filter((c) => `${c.site} ${c.meter} ${c.provider} ${c.malo}`.toLowerCase().includes(query.toLowerCase())),
+    () => contracts.filter((c) => contractMatches(query, c)),
     [query, contracts],
   );
+  const hits = useMemo(() => searchPortal(snapshot, query), [query, snapshot]);
 
   // ── Navigation ─────────────────────────────────────────────────────────
 
@@ -163,6 +165,20 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   /** LORE: opens the chosen customer's area and shows its dashboard. */
   const openCustomer = async (customer: CustomerSummaryDTO) => {
     if (await run(() => portalApi.switchCustomer(customer.id))) switchView("Dashboard");
+  };
+
+  /** Search result: opens the record itself or the page that shows it. */
+  const openHit = (hit: SearchHit) => {
+    // A location stays in the search field, so its page shows just this one.
+    setQuery(hit.kind === "location" ? hit.record.name : "");
+    if (hit.kind === "contract") openContract(hit.record);
+    else if (hit.kind === "customer") void openCustomer(hit.record);
+    else switchView(hit.kind === "location" ? "Standorte" : "Rechnungen");
+  };
+
+  /** Ends the session and returns to the sign-in page. */
+  const logout = async () => {
+    if (await run(() => portalApi.logout())) window.location.assign("/login");
   };
 
   /** Top bar: in the demo "Adminzugang" needs the separate admin login. */
@@ -396,11 +412,14 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
         onNavigate={switchView}
         onEditCompany={() => setDialog({ kind: "company" })}
         customerCount={snapshot.customers.length}
+        onLogout={session.demoMode ? undefined : logout}
       />
       <section className="workspace">
         <Topbar
           query={query}
           onQueryChange={setQuery}
+          hits={hits}
+          onSelectHit={openHit}
           onToggleMenu={() => setMobileMenu(!mobileMenu)}
           accessMode={session.accessMode}
           showAccessSwitch={session.canSwitchView}

@@ -205,15 +205,18 @@ body {
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
   padding: 0 35px;
   position: sticky;
   top: 0;
   z-index: 20;
 }
 .search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   max-width: 650px;
-  width: 100%;
+  margin: 0 auto;
   height: 41px;
   border: 1px solid #dfe5ee;
   background: #f8fafc;
@@ -225,6 +228,8 @@ body {
 }
 .search input {
   flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
   border: 0;
   outline: 0;
   background: transparent;
@@ -239,8 +244,8 @@ body {
   background: #fff;
 }
 .icon-btn {
-  position: absolute;
-  right: 35px;
+  position: relative;
+  flex: none;
   border: 1px solid var(--line);
   background: #fff;
   width: 39px;
@@ -259,8 +264,7 @@ body {
   top: 7px;
 }
 .access-switch {
-  position: absolute;
-  right: 88px;
+  flex: none;
   height: 39px;
   border: 1px solid #dfe5ee;
   background: #fff;
@@ -1154,12 +1158,11 @@ body {
   .settings-grid {
     grid-template-columns: 1fr 1fr;
   }
-  .access-switch {
-    position: relative;
-    right: auto;
-  }
   .search {
     max-width: none;
+  }
+  .search kbd {
+    display: none;
   }
   .rights-columns {
     grid-template-columns: 1fr;
@@ -1184,9 +1187,6 @@ body {
     display: grid;
     border: 0;
     background: transparent;
-  }
-  .search kbd {
-    display: none;
   }
   .access-switch {
     display: none;
@@ -1215,10 +1215,6 @@ body {
   .audit-row > div:last-child {
     grid-column: 2;
     text-align: left;
-  }
-  .icon-btn {
-    position: relative;
-    right: auto;
   }
   .content {
     padding: 24px 16px;
@@ -2057,3 +2053,39 @@ html.in-native-app .install-app { display: none; }
 .audit-row strong, .audit-row span { font-size: 12px; }
 .edit-form label small { display: block; margin-bottom: 6px; color: #475467; font-size: 12px; }
 .contract-file { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0; color: #155eef; font-size: 14px; text-decoration: underline; }
+
+/* ── Search results, logout and legal links ── */
+.search:focus-within { border-color: #155eef; box-shadow: 0 0 0 3px #155eef2b; }
+.search-clear { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: #475467; cursor: pointer; }
+.search-clear:hover { background: #e9eef6; }
+.search-results { position: absolute; top: calc(100% + 8px); left: 0; right: 0; max-height: min(60vh, 480px); overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 18px 40px #0d214829; }
+.search-results > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: #155eef; font: inherit; text-align: left; cursor: pointer; }
+.search-results > button.active { background: #eef4ff; }
+.search-results svg { flex: none; }
+.search-results span { flex: 1; min-width: 0; color: var(--ink); }
+.search-results strong, .search-results small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results strong { font-size: 13px; }
+.search-results small, .search-results em { color: #667085; font-size: 12px; font-style: normal; }
+.search-results p { margin: 0; padding: 14px 10px; color: #475467; font-size: 13px; }
+.sidebar { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24385d transparent; }
+.sidebar > * { flex-shrink: 0; }
+.sidebar .support { margin: 0; }
+.sidebar .service-card { margin-bottom: 6px; }
+.sidebar .profile { margin-top: 6px; }
+.sidebar .logout { margin-top: 6px; }
+.sidebar .logout:hover { background: #172a50; color: #fff; }
+.legal-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.legal-links a { padding: 6px 0; color: #475467; }
+.legal-links a:hover { color: #155eef; text-decoration: underline; }
+.sidebar .legal-links { padding: 4px 12px 0; }
+.sidebar .legal-links a { color: #9eabc3; }
+.sidebar .legal-links a:hover { color: #fff; }
+.login-column .legal-links { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
+.legal-page { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; color: #344054; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.legal-page h1 { margin: 28px 0 24px; color: var(--ink); font-size: 32px; line-height: 1.2; }
+.legal-page h2 { margin: 34px 0 8px; color: var(--ink); font-size: 18px; }
+.legal-page p, .legal-page ul { margin: 0 0 12px; }
+.legal-page ul { padding-left: 20px; list-style: disc; }
+.legal-page a { color: #155eef; }
+.legal-page .legal-missing { padding: 14px 16px; border: 1px solid #fedf89; border-radius: 10px; background: #fffaeb; color: #93370d; }
+.legal-page .legal-links { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); }

@@ -122,6 +122,7 @@ export const portalApi = {
     request<{ ok: true }>("POST", "/api/setup", data),
   /** E-mail/password login of the /login page. */
   login: (email: string, password: string) => request<{ ok: true }>("POST", "/api/session/login", { email, password }),
+  logout: () => request<{ ok: true }>("POST", "/api/session/logout"),
   resetDemo: () => request<SnapshotResponse>("POST", "/api/demo/reset"),
 
   // ── Company ──

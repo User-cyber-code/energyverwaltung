@@ -385,6 +385,23 @@ describe("AiDocumentService", () => {
     await load({ reading: "", readingDate: "" }); // a bill without a reading is fine
   });
 
+  it("finds the building itself when the bill does not name it", async () => {
+    const customer = await app.as("customer");
+    const { fileName, data } = await app.services.ai.analyzeInvoice(customer, null, "new");
+    const load = (change: Partial<typeof data>) => app.services.ai.importInvoice(customer, { fileName, data: { ...data, site: "", ...change } });
+    const before = await snapshot();
+    const [known] = before.contracts;
+
+    await load({ meter: known.meter });
+    expect((await snapshot()).invoices.at(-1)?.site).toBe(known.site);
+    await load({ meter: "1NEU0001", address: before.locations[0].address });
+    expect((await snapshot()).contracts.find((c) => c.meter === "1NEU0001")?.site).toBe(before.locations[0].name);
+    expect((await snapshot()).locations).toHaveLength(before.locations.length);
+    await load({ meter: "1NEU0002", address: "Neuer Weg 3, 34117 Kassel" });
+    expect((await snapshot()).locations.at(-1)?.name).toBe("Neuer Weg 3, 34117 Kassel");
+    expect((await expectError(load({ meter: "1NEU0003", address: "" }))).status).toBe(400);
+  });
+
   it("refuses AI uploads for readers", async () => {
     const error = await expectError(app.services.ai.analyzeInvoice(await app.as("customer", "Leser"), null, "new"));
     expect(error.message).toBe(DENIED.noUpload);

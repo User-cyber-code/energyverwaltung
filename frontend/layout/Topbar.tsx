@@ -1,13 +1,17 @@
 /** Top bar: mobile menu, search, access switch (LORE and demo) and notifications. */
-import { Bell, LockKeyhole, Menu, Search } from "lucide-react";
+import { Bell, LockKeyhole, Menu } from "lucide-react";
 import type { AccessMode } from "@/shared/domain";
 import { AccessModeOptions } from "../components/AccessModeOptions";
 import { showMessage } from "../components/Messages";
+import type { SearchHit } from "../search";
+import { SearchBox } from "./SearchBox";
 
 /** Renders search, access switch and notification bell. */
 export function Topbar({
   query,
   onQueryChange,
+  hits,
+  onSelectHit,
   onToggleMenu,
   accessMode,
   showAccessSwitch,
@@ -16,6 +20,8 @@ export function Topbar({
 }: {
   query: string;
   onQueryChange: (query: string) => void;
+  hits: SearchHit[];
+  onSelectHit: (hit: SearchHit) => void;
   onToggleMenu: () => void;
   accessMode: AccessMode;
   /** Only LORE staff and the demo can switch; customers have one fixed role. */
@@ -29,15 +35,11 @@ export function Topbar({
       <button className="mobile-menu" onClick={onToggleMenu} aria-label="Menü">
         <Menu />
       </button>
-      <div className="search">
-        <Search size={18} />
-        <input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Zählernummer, Straße oder Anbieter suchen …" />
-        <kbd>⌘ K</kbd>
-      </div>
+      <SearchBox query={query} hits={hits} onQueryChange={onQueryChange} onSelect={onSelectHit} />
       {showAccessSwitch && (
         <div className="access-switch" aria-label="Ansicht">
           <LockKeyhole size={15} />
-          <select value={accessMode} onChange={(e) => onAccessChange(e.target.value as AccessMode)}>
+          <select aria-label="Ansicht wählen" value={accessMode} onChange={(e) => onAccessChange(e.target.value as AccessMode)}>
             <AccessModeOptions />
           </select>
         </div>

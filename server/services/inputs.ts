@@ -119,7 +119,8 @@ export type EmployeeInput = z.infer<typeof employeeInput>;
 export const extractedInvoiceInput = z.object({
   companyName: requiredText("Bitte den Namen der Gesellschaft prüfen."),
   email: text,
-  site: requiredText("Bitte den Standort prüfen."),
+  /** Bills rarely name the building; empty = taken from the known meter or address. */
+  site: text,
   address: text,
   meter: requiredText("Bitte die Zählernummer prüfen."),
   malo: text,

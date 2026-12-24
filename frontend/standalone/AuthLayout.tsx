@@ -3,6 +3,7 @@
 /** Shared look of the pages before the portal: sign-in and invitation (styles `.login-*`). */
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff, Zap } from "lucide-react";
+import { LegalLinks } from "./LegalLinks";
 
 /** The logo above the page's own content, centred on a plain background. */
 export function AuthLayout({ children }: { children: ReactNode }) {
@@ -14,6 +15,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div><strong>LORE</strong><span>ENERGY CONTROL</span></div>
         </div>
         {children}
+        <LegalLinks />
       </div>
     </main>
   );

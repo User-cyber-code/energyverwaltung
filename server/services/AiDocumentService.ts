@@ -55,17 +55,17 @@ export class AiDocumentService {
   async importInvoice(principal: Principal, input: InvoiceImportInput): Promise<void> {
     const caps = capabilities(principal);
     ensureAllowed(caps.canUpload, DENIED.noUpload);
-    const { data } = input;
-    const reading = AiDocumentService.readingOf(data);
+    const reading = AiDocumentService.readingOf(input.data);
 
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const tenantId = principal.tenantId;
 
       const entities = await db.select().from(legalEntities).where(eq(legalEntities.tenantId, tenantId));
-      const matchedEntity = entities.find((entity) => normalizeKey(entity.name) === normalizeKey(data.companyName));
-      const tenantContracts = await db.select({ id: contracts.id, meter: contracts.meter }).from(contracts).where(eq(contracts.tenantId, tenantId));
-      const knownMeter = tenantContracts.find((contract) => normalizeKey(contract.meter) === normalizeKey(data.meter));
+      const matchedEntity = entities.find((entity) => normalizeKey(entity.name) === normalizeKey(input.data.companyName));
+      const tenantContracts = await db.select({ id: contracts.id, meter: contracts.meter, site: contracts.site }).from(contracts).where(eq(contracts.tenantId, tenantId));
+      const knownMeter = tenantContracts.find((contract) => normalizeKey(contract.meter) === normalizeKey(input.data.meter));
+      const data = { ...input.data, site: input.data.site || knownMeter?.site || (await AiDocumentService.siteAt(db, tenantId, input.data.address)) };
 
       const created = knownMeter ? null : await this.createContractFromInvoice(db, principal, data, matchedEntity?.email ?? data.email);
       if (reading) {
@@ -125,6 +125,13 @@ export class AiDocumentService {
   async importLetter(principal: Principal, input: LetterImportInput): Promise<void> {
     ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
     await AuditLog.record(this.db, principal, `${input.type} durch KI erkannt`, `${input.site} · ${input.summary}`, { viaAi: true });
+  }
+
+  /** Name of the building when the bill does not give one: the location at this address, else the address itself. */
+  private static async siteAt(db: Database, tenantId: number, address: string): Promise<string> {
+    if (!address) throw new ValidationError("Bitte den Standort oder die Lieferadresse eintragen.");
+    const rows = await db.select({ name: locations.name, address: locations.address }).from(locations).where(eq(locations.tenantId, tenantId));
+    return rows.find((row) => normalizeKey(row.address) === normalizeKey(address))?.name ?? address;
   }
 
   /** The reviewed reading ready to store, or null if the field is empty. */

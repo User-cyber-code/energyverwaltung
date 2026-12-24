@@ -45,6 +45,24 @@ describe("GeminiDocumentAnalyzer", () => {
     }
   });
 
+  it("tries again while Google is busy, then says so", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const mock = google(says(JSON.stringify(READING)));
+    mock.mockResolvedValueOnce(new Response("{}", { status: 503 }));
+    const read = analyzer.analyzeMeterPhoto(PHOTO);
+    await vi.runAllTimersAsync();
+    expect(await read).toEqual(READING);
+    expect(mock).toHaveBeenCalledTimes(2);
+
+    const busy = google({}, 503);
+    const refused = expect(analyzer.analyzeMeterPhoto(PHOTO)).rejects.toThrow("gerade nicht verfügbar");
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(busy).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
   it("explains a wrong key and a used-up quota", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     google({}, 401);
