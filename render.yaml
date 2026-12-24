@@ -9,7 +9,7 @@ services:
     region: frankfurt
     # The demo database is created here, because creating it at start needs too much memory.
     buildCommand: npm ci --include=dev && npm run build && npm run db:seed
-    startCommand: npm start
+    startCommand: NODE_OPTIONS=--max-old-space-size=384 npm start
     healthCheckPath: /login
     autoDeployTrigger: commit
     envVars:
@@ -19,5 +19,3 @@ services:
         generateValue: true
       - key: NODE_VERSION
         value: 22.13.0
-      - key: NODE_OPTIONS
-        value: --max-old-space-size=384

@@ -362,6 +362,29 @@ describe("AiDocumentService", () => {
     expect(data.audit[0].title).toBe("Rechnung durch KI zugeordnet");
   });
 
+  it("keeps meter reading and yearly consumption apart and stores the reading with its day", async () => {
+    const customer = await app.as("customer");
+    const { fileName, data } = await app.services.ai.analyzeInvoice(customer, null, "new");
+    const load = (change: Partial<typeof data>) => app.services.ai.importInvoice(customer, { fileName, data: { ...data, ...change } });
+
+    await load({ meter: "27 196 567", consumption: "", reading: "63438,1 kWh", readingDate: "20.12.2025" });
+    const first = await snapshot();
+    const contract = first.contracts.find((c) => c.meter === "27 196 567")!;
+    expect(contract.consumption).toBe("Offen");
+    const readings = () => snapshot().then((s) => s.readings.filter((r) => r.contractId === contract.id));
+    expect(await readings()).toMatchObject([{ value: 63438.1, unit: "kWh", readOn: "20.12.2025", source: "rechnung" }]);
+
+    // The same meter again: no second contract, the next reading joins its history.
+    await load({ meter: "27196567", reading: "64.000", readingDate: "22.12.2025" });
+    expect(await readings()).toHaveLength(2);
+    expect((await snapshot()).contracts).toHaveLength(first.contracts.length);
+
+    for (const wrong of [{ reading: "abc" }, { readingDate: "" }, { readingDate: "01.01.2099" }]) {
+      expect((await expectError(load(wrong))).status).toBe(400);
+    }
+    await load({ reading: "", readingDate: "" }); // a bill without a reading is fine
+  });
+
   it("refuses AI uploads for readers", async () => {
     const error = await expectError(app.services.ai.analyzeInvoice(await app.as("customer", "Leser"), null, "new"));
     expect(error.message).toBe(DENIED.noUpload);

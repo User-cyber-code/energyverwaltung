@@ -11,9 +11,13 @@ export type SaveReading = (fields: ReadingCorrectionFields) => Promise<boolean>;
 /** Today as YYYY-MM-DD for date inputs. */
 export const todayIso = () => new Date().toLocaleDateString("en-CA");
 
+/** "2026-12-24" ↔ "24.12.2026" for date inputs; empty stays empty. */
+export const germanDay = (iso: string) => iso.split("-").reverse().join(".");
+export const isoDay = (german: string) => german.split(".").reverse().map((part) => part.padStart(2, "0")).join("-").replace(/^00$/, "");
+
 /** Give it a `key` made of the reading's day and value, so it starts afresh after saving. */
 export function ReadingFields({ reading, onSave }: { reading: MeterReadingDTO; onSave: SaveReading }) {
-  const savedDay = reading.readOn.split(".").reverse().join("-");
+  const savedDay = isoDay(reading.readOn);
   const savedValue = formatReading(reading.value, 3);
   const [day, setDay] = useState(savedDay);
   const [value, setValue] = useState(savedValue);

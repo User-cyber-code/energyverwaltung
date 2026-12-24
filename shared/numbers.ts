@@ -1,5 +1,12 @@
 /** Meter readings as text in German format, used by the forms, the history and the log. */
 
+/** "63.438,1 kWh" → { value: 63438.1, unit: "kWh" }; the unit is null if none is written, null for no valid number. */
+export function parseReadingWithUnit(text: string): { value: number; unit: "kWh" | "m³" | null } | null {
+  const match = text.trim().match(/^(.*?)\s*(kwh|m³|m3)?$/i)!;
+  const value = parseReading(match[1]);
+  return value === null ? null : { value, unit: !match[2] ? null : /kwh/i.test(match[2]) ? "kWh" : "m³" };
+}
+
 /** 67030.7 → "67.030,7"; up to one decimal, or more for input fields. */
 export function formatReading(value: number, maximumFractionDigits = 1): string {
   return value.toLocaleString("de-DE", { maximumFractionDigits });

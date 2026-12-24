@@ -133,7 +133,7 @@ export class MeterReadingService {
         provider: "",
       });
       const fileId = await storeFile(db, principal, contract.id, "meter_photo", compressed);
-      const saved = await this.saveReading(db, principal, {
+      const saved = await MeterReadingService.saveReading(db, principal, {
         contractId: contract.id,
         readOn,
         value: extracted.reading,
@@ -227,7 +227,7 @@ export class MeterReadingService {
         const readOn = isoFromGerman(billed.date);
         if (!readOn) continue;
         const kind = kindFromBillCode(billed.code);
-        const saved = await this.saveReading(db, principal, {
+        const saved = await MeterReadingService.saveReading(db, principal, {
           contractId: contract.id,
           readOn,
           value: billed.value,
@@ -390,7 +390,7 @@ export class MeterReadingService {
   }
 
   /** Inserts the reading, or updates it if the same meter/day/source already exists. */
-  private async saveReading(db: Database, principal: Principal, reading: NewReading): Promise<ReadingRow> {
+  static async saveReading(db: Database, principal: Principal, reading: NewReading): Promise<ReadingRow> {
     const values = { ...reading, tenantId: principal.tenantId, createdBy: principal.userId };
     const [row] = await db
       .insert(meterReadings)
@@ -429,7 +429,7 @@ export class MeterReadingService {
     };
   }
 
-  private static ensureNotFuture(readOn: string): void {
+  static ensureNotFuture(readOn: string): void {
     if (readOn > MeterReadingService.today()) throw new ValidationError("Das Ablesedatum darf nicht in der Zukunft liegen.");
   }
 

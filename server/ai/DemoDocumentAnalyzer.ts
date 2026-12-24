@@ -24,6 +24,8 @@ const INVOICE_FIXTURES: Record<InvoiceScenario, ExtractedInvoice> = {
     type: "Strom",
     amount: "18.742,60 €",
     consumption: "62.480 kWh",
+    reading: "318.940 kWh",
+    readingDate: "31.12.2025",
     period: "01.01.2025 – 31.12.2025",
   },
   new: {
@@ -37,6 +39,8 @@ const INVOICE_FIXTURES: Record<InvoiceScenario, ExtractedInvoice> = {
     type: "Strom",
     amount: "42.118,35 €",
     consumption: "148.900 kWh",
+    reading: "702.615 kWh",
+    readingDate: "31.12.2025",
     period: "01.01.2025 – 31.12.2025",
   },
 };

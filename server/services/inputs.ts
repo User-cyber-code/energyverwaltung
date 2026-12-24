@@ -127,6 +127,8 @@ export const extractedInvoiceInput = z.object({
   type: z.string().trim().default("Strom"),
   amount: text,
   consumption: text,
+  reading: text,
+  readingDate: text,
   period: text,
 });
 

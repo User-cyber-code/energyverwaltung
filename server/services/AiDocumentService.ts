@@ -6,6 +6,7 @@
  * - Legal entity matched by name, otherwise created.
  * - Unknown meter → new contract (+ location if needed). Customers' AI
  *   contracts start as "Klärfall" until LORE has checked them.
+ * - A meter reading (with its day) is stored in the meter's reading history.
  * - The document itself is stored as invoice; everything is audited.
  */
 import { and, eq } from "drizzle-orm";
@@ -13,16 +14,19 @@ import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAna
 import { DEMO_FILE_NAMES } from "@/server/ai/DemoDocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { formatDate } from "@/server/core/format";
-import { ensureAllowed } from "@/server/core/errors";
+import { ensureAllowed, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { contracts, invoices, legalEntities, locations } from "@/server/db/schema";
+import { isoFromGerman } from "@/server/portfolio/MeterReadings";
 import type { ExtractedInvoice, ExtractedLetter, InvoiceScenario, LetterType } from "@/shared/domain";
+import { parseReadingWithUnit } from "@/shared/numbers";
 import { DENIED } from "@/shared/permissions";
 import { normalizeKey } from "@/shared/text";
 import { AuditLog } from "./AuditLog";
 import { ContractService } from "./ContractService";
 import type { InvoiceImportInput, LetterImportInput } from "./inputs";
+import { MeterReadingService } from "./MeterReadingService";
 
 export type InvoiceAnalysis = { fileName: string; data: ExtractedInvoice };
 export type LetterAnalysis = { fileName: string; result: ExtractedLetter };
@@ -52,6 +56,7 @@ export class AiDocumentService {
     const caps = capabilities(principal);
     ensureAllowed(caps.canUpload, DENIED.noUpload);
     const { data } = input;
+    const reading = AiDocumentService.readingOf(data);
 
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
@@ -59,19 +64,27 @@ export class AiDocumentService {
 
       const entities = await db.select().from(legalEntities).where(eq(legalEntities.tenantId, tenantId));
       const matchedEntity = entities.find((entity) => normalizeKey(entity.name) === normalizeKey(data.companyName));
-      const tenantContracts = await db.select({ meter: contracts.meter }).from(contracts).where(eq(contracts.tenantId, tenantId));
-      const meterExists = tenantContracts.some((contract) => normalizeKey(contract.meter) === normalizeKey(data.meter));
+      const tenantContracts = await db.select({ id: contracts.id, meter: contracts.meter }).from(contracts).where(eq(contracts.tenantId, tenantId));
+      const knownMeter = tenantContracts.find((contract) => normalizeKey(contract.meter) === normalizeKey(data.meter));
 
-      let contractNumber: string | null = null;
-      if (!meterExists) {
-        contractNumber = await this.createContractFromInvoice(db, principal, data, matchedEntity?.email ?? data.email);
+      const created = knownMeter ? null : await this.createContractFromInvoice(db, principal, data, matchedEntity?.email ?? data.email);
+      if (reading) {
+        await MeterReadingService.saveReading(db, principal, {
+          ...reading,
+          contractId: (knownMeter ?? created)!.id,
+          register: "",
+          source: "rechnung",
+          kind: "unbekannt",
+          usedForBilling: null,
+          fileId: null,
+        });
       }
 
       if (matchedEntity) {
         await db
           .update(legalEntities)
           .set({
-            meters: matchedEntity.meters + (contractNumber ? 1 : 0),
+            meters: matchedEntity.meters + (created ? 1 : 0),
             sites: matchedEntity.sites.includes(data.site) ? matchedEntity.sites : [...matchedEntity.sites, data.site],
           })
           .where(eq(legalEntities.id, matchedEntity.id));
@@ -102,7 +115,7 @@ export class AiDocumentService {
         db,
         principal,
         matchedEntity ? "Rechnung durch KI zugeordnet" : "Gesellschaft durch KI angelegt",
-        `${entityName} · ${fileName}${contractNumber ? ` · Zählpunkt ${data.meter} ergänzt` : ""}`,
+        `${entityName} · ${fileName}${created ? ` · Zählpunkt ${data.meter} ergänzt` : ""}${reading ? ` · Zählerstand ${data.reading} am ${data.readingDate}` : ""}`,
         { viaAi: true },
       );
     });
@@ -114,18 +127,29 @@ export class AiDocumentService {
     await AuditLog.record(this.db, principal, `${input.type} durch KI erkannt`, `${input.site} · ${input.summary}`, { viaAi: true });
   }
 
+  /** The reviewed reading ready to store, or null if the field is empty. */
+  private static readingOf(data: ExtractedInvoice): { value: number; unit: string; readOn: string } | null {
+    if (!data.reading) return null;
+    const parsed = parseReadingWithUnit(data.reading);
+    if (!parsed) throw new ValidationError("Bitte den Zählerstand als Zahl eingeben, z. B. 63.438,1 kWh.");
+    const readOn = isoFromGerman(data.readingDate);
+    if (!readOn || Number.isNaN(Date.parse(readOn))) throw new ValidationError("Bitte das Ablesedatum des Zählerstands eintragen.");
+    MeterReadingService.ensureNotFuture(readOn);
+    return { value: parsed.value, unit: parsed.unit ?? (data.type === "Gas" ? "m³" : "kWh"), readOn };
+  }
+
   /** Creates the contract for an unknown meter and its location (or bumps the location counters). */
   private async createContractFromInvoice(
     db: Database,
     principal: Principal,
     data: ExtractedInvoice,
     entityEmail: string,
-  ): Promise<string> {
+  ): Promise<{ id: number }> {
     const tenantId = principal.tenantId;
     await PlanLimits.assertMeterCapacity(db, tenantId);
     const number = await ContractService.nextNumber(db, tenantId, "KI");
 
-    await db.insert(contracts).values({
+    const [contract] = await db.insert(contracts).values({
       tenantId,
       number,
       site: data.site,
@@ -136,13 +160,13 @@ export class AiDocumentService {
       malo: data.malo,
       price: "Aus Rechnung prüfen",
       base: "Aus Rechnung prüfen",
-      consumption: data.consumption,
+      consumption: data.consumption || "Offen",
       cost: "Neu berechnen",
       start: "01.01.2025",
       end: "31.12.2025",
       cancellation: "Prüfung erforderlich",
       status: capabilities(principal).isService ? "Aktiv" : "Klärfall",
-    });
+    }).returning({ id: contracts.id });
 
     // A new location is created only when the bill names an unknown one; its
     // meters, cost and deadline are calculated from the contract just added.
@@ -162,6 +186,6 @@ export class AiDocumentService {
         email: entityEmail,
       });
     }
-    return number;
+    return contract;
   }
 }

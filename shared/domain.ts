@@ -342,7 +342,12 @@ export type ExtractedInvoice = {
   provider: string;
   type: string;
   amount: string;
+  /** Energy used in the billing period – never the figure on the meter. */
   consumption: string;
+  /** Figure on the meter, e.g. "63.438,1 kWh"; empty if the document shows none. */
+  reading: string;
+  /** Day of that reading, "31.12.2025". */
+  readingDate: string;
   period: string;
 };
 

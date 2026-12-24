@@ -7,6 +7,7 @@ import { useState } from "react";
 import { CheckCircle2, LockKeyhole, Plus, Sparkles, Upload, Zap } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showMessage } from "../components/Messages";
+import { germanDay, isoDay, todayIso } from "../components/ReadingFields";
 import type { ContractDTO, ExtractedInvoice, InvoiceScenario, LegalEntityDTO } from "@/shared/domain";
 import { normalizeKey } from "@/shared/text";
 import { portalApi } from "../api/portalApi";
@@ -23,6 +24,8 @@ const EXTRACTED_FIELDS = [
   ["provider", "Versorger"],
   ["amount", "Rechnungsbetrag"],
   ["consumption", "Jahresverbrauch"],
+  ["reading", "Zählerstand"],
+  ["readingDate", "Ablesedatum"],
   ["period", "Abrechnungszeitraum"],
 ] as const satisfies readonly (readonly [keyof ExtractedInvoice, string])[];
 
@@ -61,7 +64,9 @@ export function AiInvoiceDialog({
         new Promise((resolve) => window.setTimeout(resolve, MIN_ANALYSIS_MS)),
       ]);
       setFileName(result.fileName);
-      setData(result.data);
+      // A photo of the meter carries no date: suggest today, the user can change it.
+      const { reading, readingDate } = result.data;
+      setData({ ...result.data, readingDate: readingDate || (reading ? germanDay(todayIso()) : "") });
       setPhase("review");
     } catch (error) {
       showMessage(error instanceof Error ? error.message : "Analyse fehlgeschlagen.");
@@ -116,7 +121,7 @@ export function AiInvoiceDialog({
             <strong>Dokument wird analysiert …</strong>
             <span>Gesellschaft und Rechnungssteller erkennen</span>
             <span>Zählernummer und MaLo-ID abgleichen</span>
-            <span>Verbrauch, Betrag und Abrechnungszeitraum auslesen</span>
+            <span>Zählerstand, Verbrauch, Betrag und Abrechnungszeitraum auslesen</span>
             <div className="processing-bar"><i /></div>
           </div>
         )}
@@ -124,7 +129,7 @@ export function AiInvoiceDialog({
           <>
             <div className={`entity-match ${matchedEntity ? "matched" : "new"}`}>
               <div>{matchedEntity ? <CheckCircle2 /> : <Plus />}</div>
-              <span><small>GESELLSCHAFTS-ABGLEICH</small><strong>{matchedEntity ? "Bestehende Gesellschaft erkannt" : "Neue Gesellschaft erkannt"}</strong><p>{matchedEntity ? `${matchedEntity.name} · ${matchedEntity.email}` : `${data.companyName} wird mit der E-Mail ${data.email} neu angelegt.`}</p></span>
+              <span><small>GESELLSCHAFTS-ABGLEICH</small><strong>{matchedEntity ? "Bestehende Gesellschaft erkannt" : "Neue Gesellschaft erkannt"}</strong><p>{matchedEntity ? `${matchedEntity.name} · ${matchedEntity.email}` : data.companyName ? `${data.companyName} wird${data.email ? ` mit der E-Mail ${data.email}` : ""} neu angelegt.` : "Bitte unten den Namen der Gesellschaft eintragen."}</p></span>
               <b>{matchedEntity ? "ZUORDNEN" : "ERSTELLEN"}</b>
             </div>
             <div className={`entity-match ${meterExists ? "matched" : "new"}`}>
@@ -134,7 +139,11 @@ export function AiInvoiceDialog({
             </div>
             <div className="ai-extracted-grid">
               {EXTRACTED_FIELDS.map(([key, label]) => (
-                <label key={key}><span>{label}</span><input value={data[key]} onChange={(event) => setData({ ...data, [key]: event.target.value })} /></label>
+                <label key={key}><span>{label}</span>{key === "readingDate" ? (
+                  <input type="date" max={todayIso()} value={isoDay(data.readingDate)} onChange={(event) => setData({ ...data, readingDate: germanDay(event.target.value) })} />
+                ) : (
+                  <input value={data[key]} onChange={(event) => setData({ ...data, [key]: event.target.value })} />
+                )}</label>
               ))}
             </div>
             {!isService && <div className="request-notice"><LockKeyhole /><span><strong>Kundenzugang</strong>Die KI legt Gesellschaft und Dokument an. Der neue Zählpunkt erhält bis zur LORE-Prüfung den Status „Klärfall“.</span></div>}

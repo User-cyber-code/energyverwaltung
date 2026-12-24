@@ -18,7 +18,13 @@ const InvoiceSchema = z.object({
   provider: z.string().describe("Energieversorger / Rechnungssteller"),
   type: z.enum(["Strom", "Gas", "Wärmepumpe", "Allgemeinstrom"]),
   amount: z.string().describe('Rechnungsbetrag brutto, deutsches Format, z. B. "18.742,60 €"'),
-  consumption: z.string().describe('Jahresverbrauch, z. B. "62.480 kWh"'),
+  consumption: z
+    .string()
+    .describe('Verbrauch im Abrechnungszeitraum, z. B. "62.480 kWh". NIE der Zählerstand; leer, wenn kein Verbrauch angegeben ist'),
+  reading: z
+    .string()
+    .describe('Abgelesener Zählerstand mit Einheit, z. B. "63.438,1 kWh" (bei mehreren der neueste); leer, wenn keiner angegeben ist'),
+  readingDate: z.string().describe("Ablesedatum dieses Zählerstands TT.MM.JJJJ, leer wenn nicht angegeben"),
   period: z.string().describe('Abrechnungszeitraum, z. B. "01.01.2025 – 31.12.2025"'),
 });
 
@@ -99,7 +105,9 @@ export abstract class ModelDocumentAnalyzer implements DocumentAnalyzer {
     if (!request.file) return this.fallback.analyzeInvoice(request);
     return this.extract(
       [request.file],
-      "Lies diese Jahresabrechnung und extrahiere die Felder.",
+      "Lies diese Jahresabrechnung und extrahiere die Felder. Unterscheide genau: Der Zählerstand ist die Zahl auf dem Zähler, " +
+        "der Verbrauch ist die Differenz zweier Zählerstände. Ist das Bild nur ein Foto eines Zählers, gehört die Zahl in den " +
+        "Zählerstand und der Verbrauch bleibt leer. Bei Walzenzählwerken ist die rot umrandete letzte Walze die Nachkommastelle.",
       InvoiceSchema,
     );
   }
