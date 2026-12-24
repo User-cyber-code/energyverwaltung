@@ -1,24 +1,23 @@
 /**
  * Who operates the portal – shown publicly on /impressum and /datenschutz.
- * Empty required fields: both pages say that details are missing.
- * Have both pages checked by a lawyer before customers use the portal.
+ *
+ * SAMPLE VALUES ("Muster…", zeros): no company is registered yet. Replace all of
+ * them before customers use the portal; never enter another company's details.
+ * Empty fields keep their label and stay blank on the page.
+ * Have both pages checked by a lawyer.
  */
 export const OPERATOR = {
-  /** Full company name with legal form, e.g. "Beispiel GmbH". */
-  name: "",
+  name: "Musterfirma GmbH",
   /** Street and number, postcode and town. */
   address: "",
-  /** Managing director or owner. */
-  representative: "",
   email: "",
-  phone: "",
-  /** Optional: e.g. "Amtsgericht Musterstadt, HRB 12345". */
-  register: "",
-  /** Optional: VAT identification number. */
-  vatId: "",
-  /** Optional: contact of the data protection officer. */
-  dataProtectionOfficer: "",
+  phone: "+49 000 0000000",
+  /** Managing director or owner. */
+  representative: "Max Mustermann",
+  registerCourt: "Amtsgericht Musterstadt",
+  registerNumber: "HRB 00000",
+  vatId: "DE000000000",
+  /** Responsible for the content (§ 18 Abs. 2 MStV). */
+  contentResponsible: "Max Mustermann",
+  dataProtectionOfficer: "Erika Mustermann",
 };
-
-/** § 5 DDG: without these the Impressum is not complete. */
-export const OPERATOR_COMPLETE = Boolean(OPERATOR.name && OPERATOR.address && OPERATOR.representative && OPERATOR.email && OPERATOR.phone);

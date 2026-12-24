@@ -66,7 +66,7 @@ Node.js ≥ 22.13 is required. On Windows, keep the project in a **short path** 
 
 The browser never sees a key. The AI call runs only on the server ([`server/ai/ClaudeDocumentAnalyzer.ts`](server/ai/ClaudeDocumentAnalyzer.ts)).
 
-**Impressum and Datenschutz:** fill in the operator in [`shared/legal.ts`](shared/legal.ts); until then `/impressum` and `/datenschutz` are marked as a draft. Have both texts checked by a lawyer.
+**Impressum and Datenschutz:** both pages show sample values (`Musterfirma GmbH`, zeros; address and e-mail blank). Replace them in [`shared/legal.ts`](shared/legal.ts) before customers use the portal and have both texts checked by a lawyer.
 
 ## Meter readings from photos and bills
 

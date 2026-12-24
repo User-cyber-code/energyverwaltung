@@ -2087,5 +2087,9 @@ html.in-native-app .install-app { display: none; }
 .legal-page p, .legal-page ul { margin: 0 0 12px; }
 .legal-page ul { padding-left: 20px; list-style: disc; }
 .legal-page a { color: #155eef; }
-.legal-page .legal-missing { padding: 14px 16px; border: 1px solid #fedf89; border-radius: 10px; background: #fffaeb; color: #93370d; }
+.legal-page dl { margin: 0 0 12px; }
+.legal-page dl > div { display: grid; grid-template-columns: 210px 1fr; gap: 4px 16px; min-height: 40px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.legal-page dt { color: #667085; }
+.legal-page dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) { .legal-page dl > div { grid-template-columns: 1fr; min-height: 62px; } }
 .legal-page .legal-links { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); }

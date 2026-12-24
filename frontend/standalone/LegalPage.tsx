@@ -1,6 +1,6 @@
-/** Frame of the public legal pages (Impressum, Datenschutz). */
+/** Building blocks of the public legal pages (Impressum, Datenschutz). */
 import type { ReactNode } from "react";
-import { OPERATOR, OPERATOR_COMPLETE } from "@/shared/legal";
+import { OPERATOR } from "@/shared/legal";
 import { LegalLinks } from "./LegalLinks";
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
@@ -10,24 +10,32 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a href="/">← Zurück zum Portal</a>
       <h1>{title}</h1>
-      {!OPERATOR_COMPLETE && <p className="legal-missing">Entwurf: Die Angaben zum Betreiber werden vor dem Start für Kunden ergänzt.</p>}
       {children}
       <LegalLinks />
     </main>
   );
 }
 
-/** Name and contact of the operator, as far as they are known. */
-export function OperatorDetails() {
-  const { name, address, representative, email, phone } = OPERATOR;
-  if (!name) return <p>Angaben folgen.</p>;
+/** Label/value list; an empty value stays blank next to its label. */
+export function LegalDetails({ rows }: { rows: [label: string, value: string][] }) {
   return (
-    <p>
-      {name}<br />
-      {address}<br />
-      {representative && <>Vertreten durch: {representative}<br /></>}
-      {phone && <>Telefon: {phone}<br /></>}
-      {email && <>E-Mail: <a href={`mailto:${email}`}>{email}</a></>}
-    </p>
+    <dl>
+      {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+  );
+}
+
+/** Name and contact of the operator. */
+export function OperatorDetails() {
+  return (
+    <LegalDetails
+      rows={[
+        ["Unternehmen", OPERATOR.name],
+        ["Anschrift", OPERATOR.address],
+        ["Vertreten durch", OPERATOR.representative],
+        ["Telefon", OPERATOR.phone],
+        ["E-Mail", OPERATOR.email],
+      ]}
+    />
   );
 }
