@@ -1,1 +1,107 @@
-# energyverwaltung
+# LORE Energieportal (SaaS)
+
+Customer portal for energy contracts, meters, locations and bills, with AI document recognition.
+The interface is identical to the live demo. Behind it are now a real backend, a database and multi-tenancy.
+
+- **Diagrams (UML, classes, ER, sequences):** [docs/diagrams.md](docs/diagrams.md)
+- **User access, onboarding, roadmap:** [docs/ACCESS.md](docs/ACCESS.md)
+
+## Try it in the browser (demo data)
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/User-cyber-code/energyverwaltung)
+
+Click the button, then **Create codespace**. The first start takes a few minutes; then the portal opens in a new tab. It runs with demo data only and without any key.
+
+![View switch in the settings](docs/screenshots/49-ansicht-auswahl.png)
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env.local      # then set SESSION_SECRET
+npm run dev                     # http://localhost:3000
+```
+
+Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is used, migrated automatically and filled with the demo data. You don't need to install anything else.
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `build` / `start` | Develop / build / run in production |
+| `npm test` | 127 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
+| `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
+| `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
+| `npm run account:create -- …` | Create a new customer (tenant + admin) or a LORE staff member, see [docs/ACCESS.md](docs/ACCESS.md) |
+
+Node.js ≥ 22.13 is required. On Windows, keep the project in a **short path** (e.g. `C:\dev\lore`), because Next.js/Turbopack otherwise hits the Windows 260-character path limit during `next build`.
+
+## Where do the keys go?
+
+**Only in `.env.local`** (locally) or in your hosting provider's secret store (production). **Only one file reads them:** [`server/config/env.ts`](server/config/env.ts). It validates the values on startup (production refuses to start without a strong `SESSION_SECRET`).
+
+| Variable | Meaning |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude key for the real AI recognition. Empty = sample results in demo mode; in real operation the portal says that the recognition is not set up. |
+| `ANTHROPIC_MODEL` | Default `claude-haiku-5-5` |
+| `GEMINI_API_KEY` | Google Gemini instead of Claude; used only when `ANTHROPIC_API_KEY` is empty. The free quota is for own tests only; portals for customers in the EU need Google's paid service. |
+| `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
+| `CONTACT_NAME`, `CONTACT_ROLE`, `CONTACT_PHONE`, `CONTACT_EMAIL` | Contact person shown to customers; empty name = hidden |
+| `GHOSTSCRIPT_PATH` | Optional: Ghostscript program; shrinks scanned PDF bills further. Photos are always shrunk (WebP), PDFs always packed (Brotli) |
+| `DATABASE_URL` | PostgreSQL, e.g. Supabase (guide: [docs/SUPABASE.md](docs/SUPABASE.md)). Empty = local PGlite |
+| `DATABASE_SSL_CA` | Optional: database CA certificate, so the server certificate is verified too |
+| `SESSION_SECRET` | ≥ 32 random characters, signs the login cookie |
+| `DEMO_MODE` | `true` = demo access switch and demo reset. `false` = login only via `/login` |
+| `PUBLIC_APP_URL` | Public address of the portal; used in invitation links |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | E-mail delivery through a normal mailbox (TLS, port 465), e.g. Gmail with an app password |
+| `RESEND_API_KEY` | Alternative to SMTP: Resend.com. Both empty = nothing is sent, the portal shows the invitation link and the e-mail is printed in the server log |
+| `MAIL_FROM` | Sender; empty = `LORE Energy <SMTP_USER>` |
+| `PLAY_STORE_URL`, `APP_STORE_URL`, `ANDROID_APK_URL` | Download links on `/app` once the app is published |
+| `ANDROID_CERT_SHA256`, `IOS_APP_ID` | Let invitation links open the store app directly |
+
+The browser never sees a key. The AI call runs only on the server ([`server/ai/ClaudeDocumentAnalyzer.ts`](server/ai/ClaudeDocumentAnalyzer.ts)).
+
+## Meter readings from photos and bills
+
+1. **Photo of any meter** (Zählpunkte → "Zählerfoto hochladen", works with the phone camera): the AI reads the meter number and the reading, finds the meter among all buildings of the customer, stores the compressed photo with that meter and saves the reading with the date. The first reading is the start value; every later one shows the consumption since the previous real reading.
+2. **Bill** ("Abrechnung hochladen", PDF or photos of the pages): the AI reads meter, period, amount and every reading with its *Ableseart* (A customer, B network operator, C calculated, D previous bill, E estimated). The bill is stored with the meter and listed under "Rechnungen".
+3. **Check**: if the supplier billed an **estimated** reading (C/E) and the customer's photos prove the real value, a change request "Zählerstand (Schätzung in Abrechnung)" is filed for LORE automatically, so LORE can claim the correction.
+4. **Storage**: every file is compressed before it is stored (`stored_files`), and is unpacked again on download (`/api/files/:id`).
+
+Code: [`server/services/MeterReadingService.ts`](server/services/MeterReadingService.ts), rules in [`server/portfolio/MeterReadings.ts`](server/portfolio/MeterReadings.ts), tests in [`tests/meterReadings.test.ts`](tests/meterReadings.test.ts) and [`tests/compression.test.ts`](tests/compression.test.ts).
+
+Plan prices are hidden in the portal for now; switch `SHOW_PLAN_PRICES` in [`shared/plans.ts`](shared/plans.ts) to show them again.
+
+## Folder structure
+
+```
+app/                 Next.js: page.tsx (portal), login/, invite/[token]/, app/ (download page),
+                     .well-known/ (app links), api/** (25 thin route handlers)
+frontend/            UI only: PortalApp, views/, dialogs/, layout/, components/, api/portalApi.ts,
+                     pwa/ (install prompt), standalone/ (download + invitation pages)
+mobile/              Flutter app for Android and iPhone – see mobile/README.md
+public/              manifest.webmanifest, sw.js (service worker), offline.html, icons/
+shared/              Used by both sides: domain types (DTOs), permissions.ts, field lists
+server/
+  config/env.ts      the only place that reads environment variables
+  db/                schema.ts (tables), client.ts (connection), seed.ts, migrations/, scripts/
+  auth/              AuthService (login, session), sessionToken (HMAC cookie), password (scrypt)
+  services/          one service per domain: Contract, Location, Invoice, ChangeRequest,
+                     Company, Employee, Invitation, AiDocument, MeterReading, PortalQuery, Demo + AuditLog + inputs (zod)
+  ai/                DocumentAnalyzer interface, Claude and Gemini implementations, demo implementation
+  billing/           PlanLimits (enforces meters/users per plan; the plans themselves are in shared/plans.ts)
+  portfolio/         PortfolioFigures: dashboard numbers, chart, deadlines, location figures – calculated from the contracts
+                     MeterReadings: meter matching, real vs. estimated (Ableseart A–E), consumption, corrections
+  storage/           FileCompressor: photos → WebP (max. 1600 px), PDFs → Ghostscript (optional) + Brotli
+  mail/              Mailer interface: ResendMailer (production) or LogMailer (development)
+  http/              apiRoute(): session → validation → service → snapshot/error
+tests/               Vitest
+components/ui, vendor, app/globals.css   unchanged from the demo (look and feel)
+```
+
+### Principles
+
+- **One rule, one place.** "Who may do what" lives in `shared/permissions.ts` only. The UI uses it for the familiar messages, and the services use exactly the same function for enforcement.
+- **The server is the single source of truth.** Every change returns the new `PortalSnapshot`, and the UI just renders it. There's no `localStorage` and no duplicated logic.
+- **Multi-tenant.** Every table has a `tenant_id`. Every service query filters by the signed-in user's tenant. A test proves that nobody can access someone else's data.
+- **Everything is logged.** Every change writes an `audit_entries` row in the same transaction.
+- **Replaceable dependencies.** AI (`DocumentAnalyzer`) and mail (`Mailer`) are interfaces. Tests and demo use the simple implementations.

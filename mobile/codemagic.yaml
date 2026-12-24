@@ -1,0 +1,38 @@
+# Cloud build for iPhone (no Mac needed) and Android – https://codemagic.io
+# Connect the repository, add the App Store Connect API key and the Android
+# keystore in the Codemagic UI, then start the workflow.
+workflows:
+  release:
+    name: LORE Energieportal – Release
+    working_directory: mobile
+    environment:
+      flutter: stable
+      xcode: latest
+      vars:
+        PORTAL_DOMAIN: portal.lore-energy.de   # ← your portal domain
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: de.loreenergy.loreEnergieportal
+      android_signing:
+        - lore_upload_keystore
+    scripts:
+      - name: Generate platforms, icons, links
+        script: dart run tool/setup.dart --domain $PORTAL_DOMAIN
+      - name: Tests
+        script: flutter test
+      - name: iOS signing
+        script: xcode-project use-profiles
+      - name: Build iOS (IPA)
+        script: flutter build ipa --release --dart-define=PORTAL_URL=https://$PORTAL_DOMAIN --export-options-plist=/Users/builder/export_options.plist
+      - name: Build Android (AAB for Google Play)
+        script: flutter build appbundle --release --dart-define=PORTAL_URL=https://$PORTAL_DOMAIN
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/app/outputs/bundle/release/*.aab
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal

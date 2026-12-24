@@ -1,0 +1,3 @@
+ALTER TABLE "change_requests" ADD COLUMN "evidence_file_id" integer;--> statement-breakpoint
+ALTER TABLE "change_requests" ADD COLUMN "question" text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE "change_requests" ADD CONSTRAINT "change_requests_evidence_file_id_stored_files_id_fk" FOREIGN KEY ("evidence_file_id") REFERENCES "public"."stored_files"("id") ON DELETE set null ON UPDATE no action;

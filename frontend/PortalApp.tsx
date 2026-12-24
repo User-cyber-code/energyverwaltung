@@ -1,0 +1,633 @@
+"use client";
+
+/**
+ * Root client component of the portal. It owns only UI state (current view,
+ * search, which dialog is open); all business data lives in the snapshot that
+ * the server returns after every action (see usePortal).
+ */
+import { useMemo, useState } from "react";
+import type {
+  AccessMode,
+  ChangeRequestDTO,
+  ContractDTO,
+  EmployeeDTO,
+  CustomerRole,
+  CustomerSummaryDTO,
+  ExtractedInvoice,
+  ExtractedLetter,
+  InvoiceDTO,
+  LocationDTO,
+  LocationFieldsDTO,
+  PortalSnapshot,
+  SupplyPointFields,
+} from "@/shared/domain";
+import { DENIED } from "@/shared/permissions";
+import { portalApi, type EmployeePayload, type ReadingCorrectionFields } from "./api/portalApi";
+import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
+import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
+import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
+import { AiLetterDialog } from "./dialogs/AiLetterDialog";
+import { CompanyProfileDialog } from "./dialogs/CompanyProfileDialog";
+import { ContractDetailDialog } from "./dialogs/ContractDetailDialog";
+import { CustomersView } from "./views/CustomersView";
+import { InvitationSentDialog } from "./dialogs/InvitationSentDialog";
+import { InviteCustomerDialog, type InviteCustomerPayload } from "./dialogs/InviteCustomerDialog";
+import { EmployeeAccessDialog } from "./dialogs/EmployeeAccessDialog";
+import { MeterReadingDialog, type ReadingMode, type ReadingOutcome, type ReadingUploadOptions } from "./dialogs/MeterReadingDialog";
+import { QuotaRequestDialog } from "./dialogs/QuotaRequestDialog";
+import { askConfirm, showMessage } from "./components/Messages";
+import { QuotaNotice, QuotaRequestsPanel } from "./components/MeterQuota";
+import { NewSupplyDialog } from "./dialogs/NewSupplyDialog";
+import { RequestQuestionDialog } from "./dialogs/RequestQuestionDialog";
+import { RecordEditorDialog, type Draft, type EditorTarget } from "./dialogs/RecordEditorDialog";
+import { usePortal } from "./hooks/usePortal";
+import { Sidebar } from "./layout/Sidebar";
+import { Topbar } from "./layout/Topbar";
+import { LOCATION_FIELDS } from "@/shared/recordFields";
+import type { View } from "./navigation";
+import { AiCenterView } from "./views/AiCenterView";
+import { ChangesView } from "./views/ChangesView";
+import { ContractsView } from "./views/ContractsView";
+import { DashboardView, greetingFor } from "./views/DashboardView";
+import { InvoicesView } from "./views/InvoicesView";
+import { LocationsView } from "./views/LocationsView";
+import { MetersView } from "./views/MetersView";
+import { SettingsView } from "./views/SettingsView";
+
+/** At most one dialog is open at a time (besides the contract detail popup). */
+type OpenDialog =
+  | { kind: "none" }
+  | { kind: "company" }
+  | { kind: "aiInvoice" }
+  | { kind: "aiLetter" }
+  /** employee = null: create a new employee account. */
+  | { kind: "employee"; employee: EmployeeDTO | null }
+  /** Separate admin login; afterwards the editor for `employee` opens. */
+  | { kind: "adminLogin"; employee: EmployeeDTO | null }
+  | { kind: "accessPortal" }
+  | { kind: "inviteCustomer" }
+  | { kind: "invitationSent"; name: string; link: string }
+  /** request = correct this request instead of filing a new one. */
+  | { kind: "newSupply"; presetAddress: string; request?: ChangeRequestDTO }
+  | { kind: "requestQuestion"; request: ChangeRequestDTO }
+  /** Meter photo or bill upload; contractId preselects the meter. */
+  | { kind: "meterReading"; mode: ReadingMode; contractId?: number }
+  | { kind: "quotaRequest" }
+  | { kind: "editor"; target: EditorTarget };
+
+const NO_DIALOG: OpenDialog = { kind: "none" };
+
+/** Keeps only the editable location fields (the calculated figures are not sent). */
+function pickLocationFields(draft: Draft): Omit<LocationFieldsDTO, "id"> {
+  return Object.fromEntries(LOCATION_FIELDS.map(([key]) => [key, String(draft[key] ?? "")])) as Omit<LocationFieldsDTO, "id">;
+}
+
+/** Removes the database id so a DTO can be sent as an update payload. */
+function withoutId<T extends { id: number }>(record: T): Draft {
+  const rest: Record<string, unknown> = { ...record };
+  delete rest.id;
+  return rest as Draft;
+}
+
+/** Empty form for "Standort hinzufügen"; its figures come from the contracts later. */
+function newLocationDraft(): Draft {
+  return {
+    name: "Neuer Standort",
+    address: "",
+    costCenter: "",
+    notes: "",
+    contact: "",
+    phone: "",
+    email: "",
+  };
+}
+
+/** Empty form for a new document upload. */
+function newInvoiceDraft(): Draft {
+  return { file: "Neue Jahresabrechnung", site: "", date: new Date().toLocaleDateString("de-DE"), amount: "0,00 €", state: "Neu" };
+}
+
+/** Portal shell: sidebar, top bar, the active view and all dialogs. */
+export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot }) {
+  const { snapshot, capabilities, run } = usePortal(initialSnapshot);
+  const { session, contracts, locations } = snapshot;
+  const { isService, isAdmin, canDirectEdit, canUpload } = capabilities;
+
+  const [view, setView] = useState<View>(isService ? "Kunden" : "Dashboard");
+  /** "Kunden" exists only for LORE staff; everybody else falls back to the dashboard. */
+  const activeView: View = view === "Kunden" && !isService ? "Dashboard" : view;
+  const [query, setQuery] = useState("");
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [year, setYear] = useState("2026");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog>(NO_DIALOG);
+  /** Closes whichever dialog is open. */
+  const closeDialog = () => setDialog(NO_DIALOG);
+
+  const selected = contracts.find((c) => c.id === selectedId) ?? null;
+  const filteredLocations = useMemo(
+    () => locations.filter((l) => `${l.name} ${l.address}`.toLowerCase().includes(query.toLowerCase())),
+    [query, locations],
+  );
+  const filteredContracts = useMemo(
+    () => contracts.filter((c) => `${c.site} ${c.meter} ${c.provider} ${c.malo}`.toLowerCase().includes(query.toLowerCase())),
+    [query, contracts],
+  );
+
+  // ── Navigation ─────────────────────────────────────────────────────────
+
+  /** Switches the main view and closes the mobile menu. */
+  const switchView = (next: View) => {
+    setView(next);
+    setMobileMenu(false);
+  };
+
+  /** Opens the contract detail popup. */
+  const openContract = (contract: ContractDTO) => setSelectedId(contract.id);
+
+  // ── Access ──────────────────────────────────────────────────────
+
+  /** Shows the portal in another view: LORE staff keep their account, the demo signs in as the matching demo user. */
+  const switchAccess = async (mode: AccessMode, role?: CustomerRole) => {
+    if (!(await run(() => (session.demoMode ? portalApi.switchDemoAccess(mode, role) : portalApi.switchView(mode, role))))) return;
+    // LORE lands on its customer overview; leaving LORE access leaves that page.
+    setView((current) => (mode === "service" ? "Kunden" : current === "Kunden" ? "Dashboard" : current));
+  };
+
+  /** LORE: opens the chosen customer's area and shows its dashboard. */
+  const openCustomer = async (customer: CustomerSummaryDTO) => {
+    if (await run(() => portalApi.switchCustomer(customer.id))) switchView("Dashboard");
+  };
+
+  /** Top bar: in the demo "Adminzugang" needs the separate admin login. */
+  const onTopbarAccess = (mode: AccessMode) => (mode === "admin" && session.demoMode ? setDialog({ kind: "adminLogin", employee: null }) : switchAccess(mode));
+
+  /** Access portal tiles. */
+  const onAccessPortalSelect = async (mode: AccessMode) => {
+    if (mode === "admin") return setDialog({ kind: "adminLogin", employee: null });
+    closeDialog();
+    await switchAccess(mode);
+  };
+
+  /** Separate admin login; on success opens the employee editor that was requested. */
+  const adminLogin = async (email: string, password: string, employee: EmployeeDTO | null) => {
+    if (await run(() => portalApi.adminLogin(email, password))) setDialog({ kind: "employee", employee });
+  };
+
+  /** Restores the demo data after confirmation. */
+  const resetDemo = async () => {
+    if (!(await askConfirm("Demodaten zurücksetzen?", "Alle manuellen Änderungen werden verworfen.", "Zurücksetzen"))) return;
+    await run(() => portalApi.resetDemo());
+  };
+
+  // ── Opening editors (same rules and messages as before) ────────────────
+
+  /** Contract: null = "Vertrag hinzufügen" (opens the supply-point form). */
+  const editContract = (contract: ContractDTO | null) => {
+    if (!contract) {
+      if (!canDirectEdit) return showMessage(DENIED.readOnly, { title: "Nicht möglich" });
+      return setDialog({ kind: "newSupply", presetAddress: "" });
+    }
+    if (!canDirectEdit) return showMessage(DENIED.readOnly, { title: "Nicht möglich" });
+    setDialog({ kind: "editor", target: { kind: "contract", id: contract.id, initial: withoutId(contract) } });
+  };
+
+  /** Location: null = add a new location (LORE only). */
+  const editLocation = (location: LocationDTO | null) => {
+    if (!canDirectEdit) return showMessage(DENIED.readOnly, { title: "Nicht möglich" });
+    if (!isService && !location) return showMessage(DENIED.newLocationByService, { title: "Nicht möglich" });
+    setDialog({
+      kind: "editor",
+      target: location
+        ? { kind: "location", id: location.id, initial: withoutId(location) }
+        : { kind: "location", id: null, initial: newLocationDraft() },
+    });
+  };
+
+  /** Document: null = upload a new document. */
+  const editInvoice = (invoice: InvoiceDTO | null) => {
+    if (!isService) {
+      if (invoice) return showMessage(DENIED.invoiceReadOnly, { title: "Nicht möglich" });
+      if (!canUpload) return showMessage(DENIED.noUpload, { title: "Nicht möglich" });
+    }
+    setDialog({
+      kind: "editor",
+      target: invoice
+        ? { kind: "invoice", id: invoice.id, initial: withoutId(invoice) }
+        : { kind: "invoice", id: null, initial: newInvoiceDraft() },
+    });
+  };
+
+  // ── Saving ─────────────────────────────────────────────────────────────
+
+  /** Sends the editor draft to the matching create/update endpoint. */
+  const saveRecord = async ({ kind, id }: EditorTarget, draft: Draft) => {
+    const saved = await run(() => {
+      if (kind === "contract") {
+        const data = draft as unknown as Omit<ContractDTO, "id">;
+        return id === null ? portalApi.createContract(data) : portalApi.updateContract(id, data);
+      }
+      if (kind === "location") {
+        const data = pickLocationFields(draft);
+        return id === null ? portalApi.createLocation(data) : portalApi.updateLocation(id, data);
+      }
+      const data = draft as unknown as Omit<InvoiceDTO, "id">;
+      return id === null ? portalApi.createInvoice(data) : portalApi.updateInvoice(id, data);
+    });
+    if (saved) closeDialog();
+  };
+
+  /** Deletes a record after confirmation (customers: contracts only). */
+  const deleteRecord = async (kind: EditorTarget["kind"], id: number) => {
+    if (!(await askConfirm("Diesen Datensatz löschen?", kind === "contract" ? "Der Vertrag, seine Zählerstände und Dokumente werden gelöscht. Das kann nicht rückgängig gemacht werden." : "Das kann nicht rückgängig gemacht werden.", "Löschen"))) return;
+    const deleted = await run(() =>
+      kind === "contract" ? portalApi.deleteContract(id) : kind === "location" ? portalApi.deleteLocation(id) : portalApi.deleteInvoice(id),
+    );
+    if (deleted) {
+      closeDialog();
+      setSelectedId(null);
+    }
+  };
+
+  /** Adds a meter; the server files a request instead when the package is full. Also corrects such a request. */
+  const submitSupplyPoint = async (data: SupplyPointFields, file: File | null, existing?: ChangeRequestDTO) => {
+    if (existing) {
+      if (await run(() => portalApi.reviseSupplyPoint(existing.id, data, file))) showRequests(existing);
+      return;
+    }
+    const result = await run(() => portalApi.addSupplyPoint(data, file));
+    if (!result) return;
+    if (result.outcome === "requested") return showRequests();
+    closeDialog();
+    setView("Verträge");
+    showMessage(`Zähler ${data.meter} steht jetzt unter „Verträge“.`, { title: "Vertrag angelegt", tone: "success" });
+  };
+
+  /** After sending or correcting a request: shows the list and says what happens next. */
+  const showRequests = (existing?: ChangeRequestDTO) => {
+    closeDialog();
+    setView("Anträge");
+    if (isService) return;
+    showMessage("LORE prüft den Antrag. Bis zur Freigabe können Sie ihn hier bearbeiten oder zurückziehen.", {
+      title: existing ? "Änderungen gespeichert" : "Antrag gesendet",
+      tone: "success",
+    });
+  };
+
+  /** Opens the form a request was made with, filled in. */
+  const editRequest = (request: ChangeRequestDTO) => setDialog({ kind: "newSupply", presetAddress: "", request });
+
+  const withdrawRequest = async (request: ChangeRequestDTO) => {
+    if (await askConfirm("Antrag zurückziehen?", `${request.number} wird gelöscht und von LORE nicht mehr bearbeitet.`, "Zurückziehen")) {
+      await run(() => portalApi.withdrawChangeRequest(request.id));
+    }
+  };
+
+  /** Sends a document to the billing e-mail of its legal entity. */
+  const sendInvoice = async (invoice: InvoiceDTO) => {
+    const result = await run(() => portalApi.sendInvoice(invoice.id));
+    if (result) showMessage(`${invoice.file} wurde an ${result.recipient} gesendet.`, { title: "Versand erfolgreich", tone: "success" });
+  };
+
+  /** Imports AI-recognised invoice data; returns whether it succeeded. */
+  const importInvoice = async (fileName: string, data: ExtractedInvoice) => {
+    const imported = await run(() => portalApi.importInvoice(fileName, data));
+    if (imported) closeDialog();
+    return imported !== null;
+  };
+
+  /** Stores a recognised supplier letter and shows the "Anträge" view. */
+  const importLetter = async (result: ExtractedLetter) => {
+    if (await run(() => portalApi.importLetter(result.type, result.site, result.summary))) {
+      closeDialog();
+      setView("Anträge");
+    }
+  };
+
+  /** Uploads a meter photo or bill; the snapshot (readings, invoices, requests) is refreshed by `run`. */
+  const uploadReading = async (mode: ReadingMode, files: File[], options: ReadingUploadOptions): Promise<ReadingOutcome | null> => {
+    const result = await run<{ outcome: ReadingOutcome }>(() =>
+      mode === "photo" ? portalApi.uploadMeterPhoto(files[0], options) : portalApi.uploadBill(files, options),
+    );
+    return result?.outcome ?? null;
+  };
+
+  /** Corrects day and/or value of a photo reading; null after an error. */
+  const correctReading = async (id: number, fields: ReadingCorrectionFields) => (await run(() => portalApi.correctReading(id, fields)))?.figures ?? null;
+
+  // ── Meter quota (package + paid extra meters) ──────────────────────────
+
+  /** The customer's open request, if any (only one at a time). */
+  const pendingQuotaRequest = isService ? undefined : snapshot.quotaRequests.find((r) => r.status === "offen");
+
+  /** Customer asks LORE for more meters; true when the request was saved. */
+  const requestMeters = async (extraMeters: number, message: string) =>
+    (await run(() => portalApi.requestMeters(extraMeters, message))) !== null;
+
+  /** LORE approves or declines a request. */
+  const decideMeterRequest = async (id: number, approve: boolean) => {
+    const request = snapshot.quotaRequests.find((r) => r.id === id);
+    const confirmed = approve
+      ? await askConfirm("Zählpunkte freigeben?", `${request?.extraMeters} zusätzliche Zählpunkte für ${request?.company}. Sie werden zusätzlich berechnet.`, "Freigeben")
+      : await askConfirm("Anfrage ablehnen?", `Anfrage von ${request?.company} über ${request?.extraMeters} Zählpunkte.`, "Ablehnen");
+    if (confirmed) await run(() => portalApi.decideMeterRequest(id, approve));
+  };
+
+  /** Texts for the bell: open requests (LORE) or LORE's answers (customer). */
+  const alerts = snapshot.quotaRequests.map((r) =>
+    isService
+      ? `${r.company} fragt ${r.extraMeters} zusätzliche Zählpunkte an.`
+      : r.status === "offen"
+        ? `Ihre Anfrage über ${r.extraMeters} Zählpunkte wird von LORE geprüft.`
+        : `LORE hat Ihre Anfrage über ${r.extraMeters} Zählpunkte ${r.status}.`,
+  );
+
+  /** Opens the meter photo upload, optionally for one meter (closes the contract popup). */
+  const recordReading = (contract?: ContractDTO) => {
+    setSelectedId(null);
+    setDialog({ kind: "meterReading", mode: "photo", contractId: contract?.id });
+  };
+
+  /** Saves company name and logo. */
+  const saveCompany = async (name: string, logo: string) => {
+    if (await run(() => portalApi.saveCompany(name, logo))) closeDialog();
+  };
+
+  /** After an invitation: shows the link to pass on, or confirms the sent e-mail. */
+  const invitationDone = (person: { firstName: string; lastName: string; email: string }, link: string | undefined) => {
+    if (link) return setDialog({ kind: "invitationSent", name: `${person.firstName} ${person.lastName}`, link });
+    closeDialog();
+    showMessage(`${person.email} erhält einen Link, um das eigene Passwort festzulegen.`, { title: "Einladung gesendet", tone: "success" });
+  };
+
+  /** Creates (no id) or updates (with id) an employee account. */
+  const saveEmployee = async (employee: EmployeePayload) => {
+    const isNew = employee.id === undefined;
+    const result = await run(() => portalApi.saveEmployee(employee));
+    if (!result) return;
+    if (isNew && !employee.password) invitationDone(employee, result.invitationLink);
+    else closeDialog();
+  };
+
+  /** LORE: creates the new customer and e-mails the admin an invitation link. */
+  const inviteCustomer = async (customer: InviteCustomerPayload) => {
+    const result = await run(() => portalApi.inviteCustomer(customer));
+    if (result) invitationDone(customer, result.invitationLink);
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────────
+
+  return (
+    <main className="app-shell">
+      <Sidebar
+        open={mobileMenu}
+        view={activeView}
+        session={session}
+        company={snapshot.company}
+        contact={snapshot.contact}
+        contractCount={contracts.length}
+        openRequestCount={snapshot.changeRequests.filter((r) => r.status !== "Übernommen").length}
+        onNavigate={switchView}
+        onEditCompany={() => setDialog({ kind: "company" })}
+        customerCount={snapshot.customers.length}
+      />
+      <section className="workspace">
+        <Topbar
+          query={query}
+          onQueryChange={setQuery}
+          onToggleMenu={() => setMobileMenu(!mobileMenu)}
+          accessMode={session.accessMode}
+          showAccessSwitch={session.canSwitchView}
+          onAccessChange={onTopbarAccess}
+          alerts={alerts}
+        />
+        <div className="content">
+          {!isService && !session.demoMode && session.canSwitchView && (
+            <div className="view-notice">
+              <span>
+                <strong>{session.accessMode === "admin" ? "Adminzugang" : "Kundenzugang"} · {snapshot.company.name}</strong>
+                Sie sehen das Portal wie Ihr Kunde. Änderungen werden wirklich gespeichert.
+              </span>
+              <button onClick={() => void switchAccess("service")}>Zurück zu LORE</button>
+            </div>
+          )}
+          {!isService && (
+            <QuotaNotice
+              requests={snapshot.quotaRequests}
+              quota={snapshot.meterQuota}
+              onDismiss={(id) => void run(() => portalApi.dismissMeterRequest(id))}
+            />
+          )}
+          {activeView === "Kunden" && (
+            <CustomersView
+              customers={snapshot.customers}
+              activeCustomer={snapshot.company.name}
+              onOpenCustomer={openCustomer}
+              onInviteCustomer={() => setDialog({ kind: "inviteCustomer" })}
+              quotaRequests={<QuotaRequestsPanel requests={snapshot.quotaRequests} onDecide={decideMeterRequest} />}
+            />
+          )}
+          {activeView === "Dashboard" && (
+            <DashboardView
+              title={isService ? snapshot.company.name : greetingFor(session.displayName)}
+              figures={snapshot.dashboard}
+              onOpen={openContract}
+              go={switchView}
+              rows={filteredLocations}
+              contracts={contracts}
+            />
+          )}
+          {activeView === "Verträge" && (
+            <ContractsView rows={filteredContracts} allRows={contracts} onOpen={openContract} onEdit={editContract} />
+          )}
+          {activeView === "Zählpunkte" && (
+            <MetersView
+              rows={contracts}
+              readings={snapshot.readings}
+              onOpen={openContract}
+              onEdit={editContract}
+              canUpload={canUpload}
+              onPhoto={recordReading}
+              onBill={() => setDialog({ kind: "meterReading", mode: "bill" })}
+              quota={snapshot.meterQuota}
+              onRequestMeters={isService ? undefined : () => setDialog({ kind: "quotaRequest" })}
+            />
+          )}
+          {activeView === "Standorte" && (
+            <LocationsView
+              rows={filteredLocations}
+              contracts={contracts}
+              onOpen={openContract}
+              onEdit={editLocation}
+              isService={isService}
+              canDirectEdit={canDirectEdit}
+            />
+          )}
+          {activeView === "Rechnungen" && (
+            <InvoicesView
+              rows={snapshot.invoices}
+              year={year}
+              setYear={setYear}
+              onEdit={editInvoice}
+              isService={isService}
+              canUpload={canUpload}
+              demoMode={session.demoMode}
+              entities={snapshot.entities}
+              onAiUpload={() => setDialog({ kind: "aiInvoice" })}
+              onSend={sendInvoice}
+            />
+          )}
+          {activeView === "KI-Center" && (
+            <AiCenterView
+              onInvoice={() => setDialog({ kind: "aiInvoice" })}
+              onLetter={() => setDialog({ kind: "aiLetter" })}
+              isService={isService}
+              audit={snapshot.audit}
+            />
+          )}
+          {activeView === "Anträge" && (
+            <ChangesView
+              requests={snapshot.changeRequests}
+              audit={snapshot.audit}
+              isService={isService}
+              overQuota={snapshot.meterQuota.used >= snapshot.meterQuota.max}
+              canEdit={canDirectEdit}
+              actions={{
+                onAdvance: (request) => void run(() => portalApi.advanceChangeRequest(request.id)),
+                onAsk: (request) => setDialog({ kind: "requestQuestion", request }),
+                onEdit: editRequest,
+                onWithdraw: (request) => void withdrawRequest(request),
+              }}
+            />
+          )}
+          {activeView === "Einstellungen" && (
+            <SettingsView
+              demoMode={session.demoMode}
+              canSwitchView={session.canSwitchView}
+              onResetData={resetDemo}
+              accessMode={session.accessMode}
+              onSwitchAccess={(mode) => switchAccess(mode)}
+              customerRole={session.customerRole}
+              onChangeRole={(role) => switchAccess("customer", role)}
+              canDirectEdit={canDirectEdit}
+              companyProfile={snapshot.company}
+              onEditCompany={() => setDialog({ kind: "company" })}
+              onOpenAccess={() => setDialog({ kind: "accessPortal" })}
+              employees={snapshot.employees}
+              userUsage={{ used: snapshot.usersInUse, max: snapshot.plan.maxUsers }}
+              isAdmin={isAdmin}
+              onManageEmployee={(employee) =>
+                setDialog({ kind: capabilities.canManageEmployees ? "employee" : "adminLogin", employee })
+              }
+              platformInvoices={snapshot.platformInvoices}
+              onInviteCustomer={() => setDialog({ kind: "inviteCustomer" })}
+            />
+          )}
+        </div>
+      </section>
+
+      <ContractDetailDialog
+        contract={selected}
+        readings={snapshot.readings}
+        files={snapshot.contractFiles}
+        contact={snapshot.contact}
+        canDirectEdit={canDirectEdit}
+        canUpload={canUpload}
+        onRecordReading={recordReading}
+        onCorrectReading={async (id, fields) => (await correctReading(id, fields)) !== null}
+        onClose={() => setSelectedId(null)}
+        onEdit={(contract) => {
+          setSelectedId(null);
+          editContract(contract);
+        }}
+        onDelete={(contract) => deleteRecord("contract", contract.id)}
+        onAddSupplyPoint={(address) => {
+          setSelectedId(null);
+          setDialog({ kind: "newSupply", presetAddress: address });
+        }}
+      />
+
+      {dialog.kind === "editor" && (
+        <RecordEditorDialog
+          key={`${dialog.target.kind}-${dialog.target.id ?? "new"}`}
+          target={dialog.target}
+          isService={isService}
+          onClose={closeDialog}
+          onSave={saveRecord}
+          onDelete={(target) => target.id !== null && deleteRecord(target.kind, target.id)}
+        />
+      )}
+      {dialog.kind === "requestQuestion" && (
+        <RequestQuestionDialog
+          request={dialog.request}
+          onClose={closeDialog}
+          onSubmit={async (question) => {
+            if (await run(() => portalApi.askAboutRequest(dialog.request.id, question))) closeDialog();
+          }}
+        />
+      )}
+      {dialog.kind === "newSupply" && (
+        <NewSupplyDialog
+          contracts={contracts}
+          locations={locations}
+          presetAddress={dialog.presetAddress}
+          isService={isService}
+          onClose={closeDialog}
+          quota={snapshot.meterQuota}
+          request={dialog.request}
+          onSubmit={(data, file) => submitSupplyPoint(data, file, dialog.request)}
+        />
+      )}
+      {dialog.kind === "aiInvoice" && (
+        <AiInvoiceDialog
+          entities={snapshot.entities}
+          contracts={contracts}
+          isService={isService}
+          demoMode={session.demoMode}
+          onClose={closeDialog}
+          onImport={importInvoice}
+        />
+      )}
+      {dialog.kind === "meterReading" && (
+        <MeterReadingDialog
+          key={`${dialog.mode}-${dialog.contractId ?? "auto"}`}
+          mode={dialog.mode}
+          contracts={contracts}
+          presetContractId={dialog.contractId}
+          quota={snapshot.meterQuota}
+          pendingQuotaRequest={pendingQuotaRequest}
+          onUpload={uploadReading}
+          onCorrect={correctReading}
+          onRequestQuota={requestMeters}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "quotaRequest" && (
+        <QuotaRequestDialog quota={snapshot.meterQuota} pending={pendingQuotaRequest} onRequest={requestMeters} onClose={closeDialog} />
+      )}
+      {dialog.kind === "aiLetter" && <AiLetterDialog onClose={closeDialog} onComplete={importLetter} />}
+      {dialog.kind === "accessPortal" && <AccessPortalDialog onClose={closeDialog} onSelect={onAccessPortalSelect} />}
+      {dialog.kind === "adminLogin" && (
+        <AdminLoginDialog onClose={closeDialog} onLogin={(email, password) => adminLogin(email, password, dialog.employee)} />
+      )}
+      {dialog.kind === "employee" && (
+        <EmployeeAccessDialog
+          employee={dialog.employee}
+          userUsage={{ used: snapshot.usersInUse, max: snapshot.plan.maxUsers }}
+          onClose={closeDialog}
+          onSave={saveEmployee}
+        />
+      )}
+      {dialog.kind === "invitationSent" && <InvitationSentDialog name={dialog.name} link={dialog.link} onClose={closeDialog} />}
+      {dialog.kind === "inviteCustomer" && <InviteCustomerDialog onClose={closeDialog} onInvite={inviteCustomer} />}
+      {dialog.kind === "company" && (
+        <CompanyProfileDialog
+          open
+          profile={snapshot.company}
+          onClose={closeDialog}
+          onSave={(profile) => saveCompany(profile.name, profile.logo)}
+        />
+      )}
+    </main>
+  );
+}

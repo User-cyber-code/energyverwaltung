@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.data/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+*.log
+*.cookie
+# Older screenshots stay local; only those with invented data (45–53) are shared.
+docs/screenshots/*
+!docs/screenshots/4[5-9]-*.png
+!docs/screenshots/5[0-3]-*.png

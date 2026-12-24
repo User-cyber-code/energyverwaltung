@@ -1,0 +1,8 @@
+{
+  "name": "LORE Energieportal (Demo)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "npm start",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Portal", "onAutoForward": "openBrowser" } }
+}

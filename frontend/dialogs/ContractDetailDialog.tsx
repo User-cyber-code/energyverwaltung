@@ -1,0 +1,169 @@
+/** Contract detail popup with the role-specific actions. */
+import { useState } from "react";
+import { Camera, FileText, Image as ImageIcon, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type MeterReadingDTO } from "@/shared/domain";
+import { formatReading } from "@/shared/numbers";
+import type { ReadingCorrectionFields } from "../api/portalApi";
+import { Detail } from "../components/Detail";
+import { ReadingFields } from "../components/ReadingFields";
+
+/**
+ * Readings of one meter, newest first, each with the consumption since the
+ * previous REAL reading (estimates are shown but not used as a base).
+ */
+function readingHistory(readings: MeterReadingDTO[], contractId: number) {
+  const own = readings.filter((r) => r.contractId === contractId);
+  let lastReal: MeterReadingDTO | null = null;
+  const rows = own.map((reading) => {
+    const delta = lastReal ? reading.value - lastReal.value : null;
+    if (!reading.isEstimate) lastReal = reading;
+    return { reading, delta };
+  });
+  return rows.reverse();
+}
+
+/** Read-only contract details plus edit/delete/add-meter actions. */
+export function ContractDetailDialog({
+  contract,
+  readings,
+  files,
+  contact,
+  canDirectEdit,
+  canUpload,
+  onRecordReading,
+  onCorrectReading,
+  onClose,
+  onEdit,
+  onDelete,
+  onAddSupplyPoint,
+}: {
+  contract: ContractDTO | null;
+  /** All readings of the company; the dialog shows those of this meter. */
+  readings: MeterReadingDTO[];
+  /** Attached documents of the company; the dialog shows those of this contract. */
+  files: ContractFileDTO[];
+  /** Contact person at LORE, if one is configured. */
+  contact: ContactDTO | null;
+  canDirectEdit: boolean;
+  canUpload: boolean;
+  /** Opens the photo upload for this meter. */
+  onRecordReading: (contract: ContractDTO) => void;
+  /** Saves another day/value for a photo reading; resolves with false after an error. */
+  onCorrectReading: (readingId: number, fields: ReadingCorrectionFields) => Promise<boolean>;
+  onClose: () => void;
+  onEdit: (contract: ContractDTO) => void;
+  onDelete: (contract: ContractDTO) => void;
+  onAddSupplyPoint: (address: string) => void;
+}) {
+  /** Photo reading whose correction fields are open. */
+  const [editingId, setEditingId] = useState<number | null>(null);
+  return (
+    <Dialog open={!!contract} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="contract-dialog">
+        <DialogHeader>
+          <div className="dialog-kicker">{contract?.status?.toUpperCase()}</div>
+          <DialogTitle>{contract?.site}</DialogTitle>
+          <DialogDescription>
+            {contract?.address} · {contract?.number}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="contract-hero">
+          <div className="energy-icon">
+            <Zap />
+          </div>
+          <div>
+            <span>{contract?.type} · Anbieter</span>
+            <strong>{contract?.provider}</strong>
+          </div>
+          <b>{contract?.status}</b>
+        </div>
+        <div className="detail-grid">
+          <Detail label="Arbeitspreis" value={`${contract?.price} / kWh`} />
+          <Detail label="Grundpreis" value={`${contract?.base} / Monat`} />
+          <Detail label="Zählernummer" value={contract?.meter || ""} />
+          <Detail label="MaLo-ID" value={contract?.malo || ""} />
+          <Detail label="Verbrauch pro Jahr" value={contract?.consumption || ""} />
+          <Detail label="Monatlicher Abschlag" value={contract?.cost || ""} />
+          <Detail label="Vertragsbeginn" value={contract?.start || ""} />
+          <Detail label="Vertragsende" value={contract?.end || ""} />
+          <Detail label="Kündigungsfrist" value={contract?.cancellation || ""} />
+        </div>
+        {files.filter((file) => file.contractId === contract?.id).map((file) => (
+          <a className="contract-file" key={file.id} href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><FileText size={16} /> {file.fileName}</a>
+        ))}
+        {contract && (
+          <div className="reading-history">
+            <div className="reading-history-head">
+              <strong>Zählerstände</strong>
+              {canUpload && (
+                <button onClick={() => onRecordReading(contract)}>
+                  <Camera size={15} /> Zählerstand per Foto erfassen
+                </button>
+              )}
+            </div>
+            {readingHistory(readings, contract.id).map(({ reading, delta }) => (
+              <div className={`reading-history-row ${reading.isEstimate ? "estimate" : ""}`} key={reading.id}>
+                <span>{reading.readOn}</span>
+                <strong>{formatReading(reading.value)} {reading.unit}</strong>
+                <span>{READING_KIND_LABELS[reading.kind]}{reading.usedForBilling === false ? " · nicht abgerechnet" : ""}</span>
+                <span>{delta === null ? "Startwert" : `${delta >= 0 ? "+" : ""}${formatReading(delta)} ${reading.unit}`}</span>
+                {reading.fileUrl ? (
+                  <a href={reading.fileUrl} target="_blank" rel="noreferrer"><ImageIcon size={14} /> {reading.source === "foto" ? "Foto" : "Rechnung"}</a>
+                ) : (
+                  <span />
+                )}
+                {canUpload && reading.source === "foto" && (
+                  <button aria-label={`Zählerstand vom ${reading.readOn} korrigieren`} title="Korrigieren" onClick={() => setEditingId(editingId === reading.id ? null : reading.id)}>
+                    <Pencil size={14} />
+                  </button>
+                )}
+                {editingId === reading.id && (
+                  <ReadingFields
+                    key={`${reading.readOn}-${reading.value}`}
+                    reading={reading}
+                    onSave={async (fields) => {
+                      const saved = await onCorrectReading(reading.id, fields);
+                      if (saved) setEditingId(null);
+                      return saved;
+                    }}
+                  />
+                )}
+              </div>
+            ))}
+            {!readings.some((r) => r.contractId === contract.id) && <p className="empty-note">Noch keine Zählerstände. Ein Foto des Zählers genügt.</p>}
+          </div>
+        )}
+        <div className="dialog-actions">
+          {canDirectEdit && (
+            <>
+              <button onClick={() => contract && onEdit(contract)}>
+                <Pencil size={16} /> Vertrag bearbeiten
+              </button>
+              <button onClick={() => contract && onDelete(contract)}>
+                <Trash2 size={16} /> Vertrag löschen
+              </button>
+            </>
+          )}
+          {canDirectEdit && (
+            <button className="add-supply-action" onClick={() => onAddSupplyPoint(contract?.address || "")}>
+              <Plus size={16} /> Weiteren Zählpunkt an dieser Adresse hinzufügen
+            </button>
+          )}
+        </div>
+        {contact && (
+          <div className="contact-box">
+            <div>
+              <strong>Ihr persönlicher Ansprechpartner</strong>
+              <span>{[contact.name, contact.role].filter(Boolean).join(" · ")}</span>
+            </div>
+            <div>
+              {contact.phone && <a href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}>{contact.phone}</a>}
+              {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

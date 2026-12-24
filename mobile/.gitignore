@@ -1,0 +1,10 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+# Signing secrets never go into the repository
+android/key.properties
+*.jks
+*.keystore

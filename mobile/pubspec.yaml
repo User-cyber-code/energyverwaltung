@@ -1,0 +1,44 @@
+name: lore_energieportal
+description: LORE Energieportal – native app for Android and iOS (WebView shell of the web portal).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Full-featured WebView (file upload, cookies, downloads, JS dialogs).
+  flutter_inappwebview: ^6.1.5
+  # Opens invitation links (https://<portal>/invite/...) directly in the app.
+  app_links: ^6.4.0
+  # E-mail, phone, store and other external links.
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+  flutter_native_splash: ^2.4.4
+
+flutter:
+  uses-material-design: true
+
+# dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon.png
+  remove_alpha_ios: true
+  adaptive_icon_background: "#0d2148"
+  adaptive_icon_foreground: assets/icon-foreground.png
+
+# dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#0d2148"
+  image: assets/icon-foreground.png
+  android_12:
+    color: "#0d2148"
+    image: assets/icon-foreground.png
