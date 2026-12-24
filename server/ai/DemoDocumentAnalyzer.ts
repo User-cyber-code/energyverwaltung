@@ -26,6 +26,7 @@ const INVOICE_FIXTURES: Record<InvoiceScenario, ExtractedInvoice> = {
     consumption: "62.480 kWh",
     reading: "318.940 kWh",
     readingDate: "31.12.2025",
+    readingKind: "netzbetreiber",
     period: "01.01.2025 – 31.12.2025",
   },
   new: {
@@ -41,6 +42,7 @@ const INVOICE_FIXTURES: Record<InvoiceScenario, ExtractedInvoice> = {
     consumption: "148.900 kWh",
     reading: "702.615 kWh",
     readingDate: "31.12.2025",
+    readingKind: "netzbetreiber",
     period: "01.01.2025 – 31.12.2025",
   },
 };
@@ -78,10 +80,10 @@ export const SAMPLE_BILL: ExtractedBillReadings = {
   amount: "845,20 €",
   consumption: "7.700 kWh",
   readings: [
-    { date: "05.12.2025", value: 2434, register: "1.8.0", code: "D", usedForBilling: true },
-    { date: "20.12.2025", value: 2877, register: "1.8.0", code: "A", usedForBilling: false },
-    { date: "31.12.2025", value: 3154, register: "1.8.0", code: "B", usedForBilling: true },
-    { date: "21.10.2026", value: 10116, register: "1.8.0", code: "B", usedForBilling: true },
+    { date: "05.12.2025", value: 2434, register: "1.8.0", kind: "vorjahr", usedForBilling: true },
+    { date: "20.12.2025", value: 2877, register: "1.8.0", kind: "kunde", usedForBilling: false },
+    { date: "31.12.2025", value: 3154, register: "1.8.0", kind: "netzbetreiber", usedForBilling: true },
+    { date: "21.10.2026", value: 10116, register: "1.8.0", kind: "netzbetreiber", usedForBilling: true },
   ],
 };
 

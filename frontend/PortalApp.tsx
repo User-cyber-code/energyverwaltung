@@ -14,7 +14,6 @@ import type {
   EmployeeDTO,
   CustomerRole,
   CustomerSummaryDTO,
-  ExtractedInvoice,
   ExtractedLetter,
   InvoiceDTO,
   LocationDTO,
@@ -25,7 +24,7 @@ import type {
 } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { TEAM_SUPPORT } from "@/shared/support";
-import { portalApi, type EmployeePayload, type ReadingCorrectionFields } from "./api/portalApi";
+import { portalApi, type EmployeePayload, type InvoiceUpload, type ReadingCorrectionFields } from "./api/portalApi";
 import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
 import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
@@ -329,8 +328,8 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   };
 
   /** Imports AI-recognised invoice data; returns whether it succeeded. */
-  const importInvoice = async (fileName: string, data: ExtractedInvoice, file: File | null) => {
-    const imported = await run(() => portalApi.importInvoice(fileName, data, file));
+  const importInvoice = async (upload: InvoiceUpload) => {
+    const imported = await run(() => portalApi.importInvoice(upload));
     if (imported) closeDialog();
     return imported !== null;
   };
@@ -515,6 +514,8 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               canUpload={canUpload}
               demoMode={session.demoMode}
               contracts={snapshot.contracts}
+              readings={snapshot.readings}
+              canCheckReadings={capabilities.canCheckReadings}
               onOpenContract={openContract}
               onAiUpload={() => setDialog({ kind: "aiInvoice" })}
               onSend={sendInvoice}
@@ -582,6 +583,8 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
         onDeleteInvoice={deleteInvoice}
         onDeleteReading={deleteReading}
         onDeleteFile={deleteContractFile}
+        canCheckReadings={capabilities.canCheckReadings}
+        onCheckReading={async (id, fields) => (await run(() => portalApi.checkReading(id, fields))) !== null}
         onCorrectReading={async (id, fields) => (await correctReading(id, fields)) !== null}
         onClose={() => setSelectedId(null)}
         onEdit={(contract) => {
@@ -630,7 +633,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
         <AiInvoiceDialog
           entities={snapshot.entities}
           contracts={contracts}
-          isService={isService}
+          companyName={snapshot.company.name}
           demoMode={session.demoMode}
           onClose={closeDialog}
           onImport={importInvoice}

@@ -36,15 +36,15 @@ import {
   consumptionBetween,
   findMeter,
   germanFromIso,
-  isEstimate,
   isoFromGerman,
-  kindFromBillCode,
   previousReading,
 } from "@/server/portfolio/MeterReadings";
 import { todayInGermany } from "@/server/portfolio/PortfolioFigures";
 import { FileCompressor, type CompressedFile } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
 import {
+  isEstimate,
+  needsCheck,
   READING_KIND_LABELS,
   type BillReadingCheck,
   type EnergyType,
@@ -64,7 +64,7 @@ import { DENIED } from "@/shared/permissions";
 import { AuditLog } from "./AuditLog";
 import type { ChangeRequestService } from "./ChangeRequestService";
 import { ContractService } from "./ContractService";
-import type { MeterUploadOptions, ReadingCorrectionInput } from "./inputs";
+import type { MeterUploadOptions, ReadingCheckInput, ReadingCorrectionInput } from "./inputs";
 import { toMeterReadingDTO } from "./mappers";
 
 type ContractRow = typeof contracts.$inferSelect;
@@ -133,7 +133,6 @@ export class MeterReadingService {
         provider: "",
       });
       const fileId = await storeFile(db, principal, contract.id, "meter_photo", compressed);
-      const replaced = (await this.readingsOf(db, contract.id)).find((r) => r.source === "foto" && r.readOn === readOn)?.fileId;
       const saved = await MeterReadingService.saveReading(db, principal, {
         contractId: contract.id,
         readOn,
@@ -145,9 +144,6 @@ export class MeterReadingService {
         usedForBilling: null,
         fileId,
       });
-
-      // A second photo of the same day replaces the first one.
-      if (replaced) await db.delete(storedFiles).where(eq(storedFiles.id, replaced));
 
       const figures = await this.figuresOf(db, saved);
       const { previous } = figures;
@@ -201,6 +197,33 @@ export class MeterReadingService {
     });
   }
 
+  /** The admin or LORE compared a billed reading with the bill: sets its kind and value and, if the bill is correct, closes the check. */
+  async check(principal: Principal, readingId: number, input: ReadingCheckInput): Promise<void> {
+    ensureAllowed(capabilities(principal).canCheckReadings, DENIED.checkByAdmin);
+    await this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const [found] = await db
+        .select({ reading: meterReadings, meter: contracts.meter, invoiceId: storedFiles.invoiceId })
+        .from(meterReadings)
+        .innerJoin(contracts, eq(contracts.id, meterReadings.contractId))
+        .leftJoin(storedFiles, eq(storedFiles.id, meterReadings.fileId))
+        .where(and(eq(meterReadings.id, readingId), eq(meterReadings.tenantId, principal.tenantId)));
+      if (!found) throw new NotFoundError("Zählerstand nicht gefunden.");
+      if (found.reading.source !== "rechnung") throw new ValidationError("Nur Zählerstände aus Rechnungen werden geprüft.");
+      await db.update(meterReadings).set({ kind: input.kind, value: input.value, checkedAt: new Date() }).where(eq(meterReadings.id, readingId));
+      if (found.invoiceId) {
+        await db.update(invoices).set({ state: input.billCorrect ? "Geprüft" : "In Prüfung" }).where(eq(invoices.id, found.invoiceId));
+      }
+      await AuditLog.record(
+        db,
+        principal,
+        "Zählerstand geprüft",
+        `${found.meter} · ${germanFromIso(found.reading.readOn)}: ${formatReading(input.value, 3)} ${found.reading.unit} · ${READING_KIND_LABELS[input.kind]} · ` +
+          (input.billCorrect ? "Rechnung korrekt" : "Rechnung noch offen"),
+      );
+    });
+  }
+
   /** Deletes a photo reading together with its photo. Readings of a bill go with the bill. */
   async remove(principal: Principal, readingId: number): Promise<void> {
     ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
@@ -244,7 +267,7 @@ export class MeterReadingService {
           site: contract.site,
           date: germanFromIso(MeterReadingService.today()),
           amount: extracted.amount || "0,00 €",
-          state: caps.isService ? "Geprüft" : "In Prüfung",
+          state: caps.isService && !extracted.readings.some((r) => r.usedForBilling && needsCheck(r.kind)) ? "Geprüft" : "In Prüfung",
           contractId: contract.id,
         })
         .returning({ id: invoices.id });
@@ -259,7 +282,7 @@ export class MeterReadingService {
       for (const billed of extracted.readings) {
         const readOn = isoFromGerman(billed.date);
         if (!readOn) continue;
-        const kind = kindFromBillCode(billed.code);
+        const { kind } = billed;
         const saved = await MeterReadingService.saveReading(db, principal, {
           contractId: contract.id,
           readOn,
@@ -416,15 +439,21 @@ export class MeterReadingService {
 
   /** Inserts the reading, or updates it if the same meter/day/source already exists. */
   static async saveReading(db: Database, principal: Principal, reading: NewReading): Promise<ReadingRow> {
+    const [before] = await db
+      .select({ fileId: meterReadings.fileId })
+      .from(meterReadings)
+      .where(and(eq(meterReadings.contractId, reading.contractId), eq(meterReadings.readOn, reading.readOn), eq(meterReadings.source, reading.source)));
     const values = { ...reading, tenantId: principal.tenantId, createdBy: principal.userId };
     const [row] = await db
       .insert(meterReadings)
       .values(values)
       .onConflictDoUpdate({
         target: [meterReadings.contractId, meterReadings.readOn, meterReadings.source],
-        set: { value: values.value, unit: values.unit, register: values.register, kind: values.kind, usedForBilling: values.usedForBilling, fileId: values.fileId },
+        set: { value: values.value, unit: values.unit, register: values.register, kind: values.kind, usedForBilling: values.usedForBilling, fileId: values.fileId, checkedAt: null },
       })
       .returning();
+    // A second photo of the same day replaces the first one.
+    if (reading.source === "foto" && before?.fileId) await db.delete(storedFiles).where(eq(storedFiles.id, before.fileId));
     return row;
   }
 

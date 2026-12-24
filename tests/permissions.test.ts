@@ -12,6 +12,7 @@ describe("capabilitiesOf", () => {
       isAdmin: false,
       canDirectEdit: true,
       canUpload: true,
+      canCheckReadings: true,
       canManageEmployees: true,
     });
   });

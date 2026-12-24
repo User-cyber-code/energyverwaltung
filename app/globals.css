@@ -1688,7 +1688,23 @@ body {
 .entity-match small { color: #667085; font-size: 10px; letter-spacing: .08em; font-weight: 800; }
 .entity-match strong { margin: 2px 0; color: #101828; font-size: 14px; }
 .entity-match p { margin: 0; color: #475467; font-size: 12px; }
-.entity-match > b { padding: 6px 9px; border-radius: 20px; background: #fff; color: #155eef; font-size: 10px; }
+.entity-match > button { min-height: 36px; padding: 0 13px; border: 1px solid #b9cdf7; border-radius: 9px; background: #fff; color: #155eef; font-size: 12px; font-weight: 700; cursor: pointer; }
+.entity-match > button:hover { background: #eef4ff; }
+.entity-match select { width: 100%; margin-top: 8px; }
+.entity-match select, .ai-extracted-grid select, .reading-check select { height: 38px; padding: 0 10px; border: 1px solid #dfe5ee; border-radius: 8px; background: #fff; font-size: 12px; }
+.ai-extracted-grid select { width: 100%; }
+.reading-note { margin: 0; padding: 12px 14px; border: 1px solid #fedf89; border-radius: 10px; background: #fffaeb; color: #93370d; font-size: 13px; }
+.check-hint { color: #b54708; font-size: 12px; font-weight: 600; }
+.checked-note { color: #027a48; }
+.check-now { display: block; min-height: 28px; margin-top: 4px; padding: 0 10px; border: 0; border-radius: 7px; background: #b54708; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+.check-now:hover { background: #93370d; }
+.reading-check .check-line span, .reading-check select { color: #101828; }
+.reading-history-row span > small { display: block; margin-top: 2px; font-size: 10px; font-weight: 600; }
+.reading-check { flex-wrap: wrap; align-items: flex-end; }
+.reading-check a { flex-basis: 100%; }
+.reading-check .check-line { display: flex; flex-direction: row; align-items: center; gap: 7px; height: 38px; font-size: 12px; }
+.reading-check .check-line input { width: 16px; height: 16px; min-width: 0; }
+.reading-check button { display: inline-flex; align-items: center; gap: 6px; }
 .ai-extracted-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ai-extracted-grid label > span { display: block; margin-bottom: 5px; color: #667085; font-size: 11px; font-weight: 700; }
 .ai-extracted-grid input { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #dfe5ee; border-radius: 8px; font-size: 12px; }
@@ -1723,7 +1739,7 @@ body {
   .ai-steps { grid-template-columns: 1fr; }
   .ai-extracted-grid,.access-choice-grid { grid-template-columns: 1fr; }
   .entity-match { grid-template-columns: 38px 1fr; }
-  .entity-match > b { grid-column: 2; justify-self: start; }
+  .entity-match > button { grid-column: 2; justify-self: start; }
 }
 
 /* KI-Center, Kundenabrechnung und Mitarbeiterrechte */

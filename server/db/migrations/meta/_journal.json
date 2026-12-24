@@ -71,6 +71,13 @@
       "when": 1798130477607,
       "tag": "0009_bill_files",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798133234176,
+      "tag": "0010_reading_check",
+      "breakpoints": true
     }
   ]
 }

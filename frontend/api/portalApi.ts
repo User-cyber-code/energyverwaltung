@@ -14,6 +14,8 @@ import type {
   InvoiceScenario,
   LocationFieldsDTO,
   PhotoReadingOutcome,
+
+  ReadingKind,
   PortalSnapshot,
   ReadingFigures,
   SupplyPointFields,
@@ -93,6 +95,9 @@ export type ReadingUploadOptions = {
 /** Changed fields of a photo reading; undefined = unchanged. */
 export type ReadingCorrectionFields = { readOn?: string; value?: number };
 
+/** Result after comparing a billed reading with the bill. */
+export type ReadingCheckFields = { kind: ReadingKind; value: number; billCorrect: boolean };
+
 /** Multipart body for meter photos/bills: the files plus the optional fields that are set. */
 function readingForm(files: File[], fields: ReadingUploadOptions): FormData {
   const form = new FormData();
@@ -100,6 +105,9 @@ function readingForm(files: File[], fields: ReadingUploadOptions): FormData {
   for (const [key, value] of Object.entries(fields)) if (value) form.set(key, String(value));
   return form;
 }
+
+/** A reviewed bill; contractId only if the user chose another contract than suggested. */
+export type InvoiceUpload = { fileName: string; data: ExtractedInvoice; file: File | null; contractId?: number };
 
 export const portalApi = {
   /** Loads the full portal state. */
@@ -171,8 +179,8 @@ export const portalApi = {
   // ── AI ──
   analyzeInvoice: (file: File | null, scenario: InvoiceScenario) =>
     request<{ fileName: string; data: ExtractedInvoice }>("POST", "/api/ai/invoices/analyze", uploadForm(file, { scenario })),
-  importInvoice: (fileName: string, data: ExtractedInvoice, file: File | null) =>
-    request<SnapshotResponse>("POST", "/api/ai/invoices/import", withFile({ fileName, data }, file)),
+  importInvoice: (upload: InvoiceUpload) =>
+    request<SnapshotResponse>("POST", "/api/ai/invoices/import", withFile({ fileName: upload.fileName, data: upload.data, contractId: upload.contractId }, upload.file)),
   analyzeLetter: (file: File | null, type: string) =>
     request<{ fileName: string; result: ExtractedLetter }>("POST", "/api/ai/letters/analyze", uploadForm(file, { type })),
   importLetter: (type: string, site: string, summary: string) =>
@@ -185,6 +193,7 @@ export const portalApi = {
   /** Corrects the day and/or value of a photo reading. */
   correctReading: (id: number, fields: ReadingCorrectionFields) =>
     request<SnapshotResponse & { figures: ReadingFigures }>("PUT", `/api/meter-readings/${id}`, fields),
+  checkReading: (id: number, fields: ReadingCheckFields) => request<SnapshotResponse>("POST", `/api/meter-readings/${id}/check`, fields),
   deleteReading: (id: number) => request<SnapshotResponse>("DELETE", `/api/meter-readings/${id}`),
   /** Bill (PDF or page photos) → AI checks real vs. estimated readings. */
   uploadBill: (pages: File[], options: ReadingUploadOptions) =>

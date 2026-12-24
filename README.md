@@ -33,7 +33,7 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 142 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | 148 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
@@ -71,7 +71,7 @@ The browser never sees a key. The AI call runs only on the server ([`server/ai/C
 ## Meter readings from photos and bills
 
 1. **Photo of any meter** (Zählpunkte → "Zählerfoto hochladen", works with the phone camera): the AI reads the meter number and the reading, finds the meter among all buildings of the customer, stores the compressed photo with that meter and saves the reading with the date. The first reading is the start value; every later one shows the consumption since the previous real reading.
-2. **Bill** ("Abrechnung hochladen", PDF or photos of the pages): the AI reads meter, period, amount and every reading with its *Ableseart* (A customer, B network operator, C calculated, D previous bill, E estimated). The bill is stored with the meter's contract and listed there and under "Rechnungen". Without a meter number, MaLo-ID or address decide, but only if the match is clear. Whoever may upload can also delete bills and photos; the file and the readings taken from it go with them.
+2. **Bill** ("Abrechnung hochladen", PDF or photos of the pages): the AI reads meter, period, amount and every reading with its *Ableseart* (customer, network operator, calculated, previous bill, estimated – translated with the bill's own legend). The bill is stored with the meter's contract and listed there and under "Rechnungen". Without a meter number, MaLo-ID or address decide, but only if the match is clear. Whoever may upload can also delete bills and photos; the file and the readings taken from it go with them. Estimated or unclear readings keep the bill "In Prüfung" until the customer's admin or LORE confirms them in the contract ("Prüfen").
 3. **Check**: if the supplier billed an **estimated** reading (C/E) and the customer's photos prove the real value, a change request "Zählerstand (Schätzung in Abrechnung)" is filed for LORE automatically, so LORE can claim the correction.
 4. **Storage**: every file is compressed before it is stored (`stored_files`), and is unpacked again on download (`/api/files/:id`).
 

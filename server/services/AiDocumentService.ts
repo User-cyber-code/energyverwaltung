@@ -3,11 +3,13 @@
  * reviewed the extracted values – import them into the portfolio.
  *
  * Import rules (unchanged from the original portal):
- * - Legal entity matched by name, otherwise created.
+ * - Legal entity: named on the bill, else the one of the contract; an unknown name creates one.
  * - The contract is found by meter number, MaLo-ID or address (shared/billMatch.ts).
  * - Unknown meter → new contract (+ location if needed). Customers' AI
  *   contracts start as "Klärfall" until LORE has checked them.
  * - A meter reading (with its day) is stored in the meter's reading history.
+ * - Estimated or unclear readings keep the bill "In Prüfung" until the admin or LORE has checked them.
+ * - A plain meter photo is stored as photo reading, not as a bill.
  * - The document is compressed and stored with that contract; everything is audited.
  */
 import { and, eq } from "drizzle-orm";
@@ -15,18 +17,18 @@ import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAna
 import { DEMO_FILE_NAMES } from "@/server/ai/DemoDocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { formatDate } from "@/server/core/format";
-import { ensureAllowed, ValidationError } from "@/server/core/errors";
+import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
-import { contracts, invoices, legalEntities, locations } from "@/server/db/schema";
+import { contracts, invoices, legalEntities, locations, tenants } from "@/server/db/schema";
 import { isoFromGerman } from "@/server/portfolio/MeterReadings";
 import type { FileCompressor } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
-import { contractOfBill } from "@/shared/billMatch";
-import type { ExtractedInvoice, ExtractedLetter, InvoiceScenario, LetterType } from "@/shared/domain";
+import { contractOfBill, entityOfBill } from "@/shared/billMatch";
+import { needsCheck, type ExtractedInvoice, type ExtractedLetter, type InvoiceScenario, type LetterType } from "@/shared/domain";
 import { parseReadingWithUnit } from "@/shared/numbers";
 import { DENIED } from "@/shared/permissions";
-import { addressKey, normalizeKey } from "@/shared/text";
+import { addressKey } from "@/shared/text";
 import { AuditLog } from "./AuditLog";
 import { ContractService } from "./ContractService";
 import type { InvoiceImportInput, LetterImportInput } from "./inputs";
@@ -68,36 +70,46 @@ export class AiDocumentService {
       const tenantId = principal.tenantId;
 
       const entities = await db.select().from(legalEntities).where(eq(legalEntities.tenantId, tenantId));
-      const matchedEntity = entities.find((entity) => normalizeKey(entity.name) === normalizeKey(input.data.companyName));
-      const known = contractOfBill(input.data, await db.select().from(contracts).where(eq(contracts.tenantId, tenantId)), entities);
+      const rows = await db.select().from(contracts).where(eq(contracts.tenantId, tenantId));
+      const known = input.contractId ? rows.find((row) => row.id === input.contractId) : contractOfBill(input.data, rows, entities);
+      if (input.contractId && !known) throw new NotFoundError("Vertrag nicht gefunden.");
+      const matchedEntity = entityOfBill(input.data.companyName, known, entities);
       if (!known && !input.data.meter) throw new ValidationError("Kein passender Vertrag gefunden. Bitte die Zählernummer eintragen.");
+      if (!known && !matchedEntity && !input.data.companyName && entities.length > 0) {
+        throw new ValidationError("Bitte unter „Gesellschaft“ eintragen, wem die Rechnung gehört (Rechnungsempfänger).");
+      }
       // The building of the contract wins over the wording on the bill.
       const data = { ...input.data, site: known?.site || input.data.site || (await AiDocumentService.siteAt(db, tenantId, input.data.address)) };
 
       const created = known ? null : await this.createContractFromInvoice(db, principal, data, matchedEntity?.email ?? data.email);
       const contractId = (known ?? created)!.id;
 
+      const isPhoto = data.readingKind === "foto" && reading !== null;
       const fileName = input.fileName || `Jahresabrechnung ${data.type} 2025`;
-      const [invoice] = await db
-        .insert(invoices)
-        .values({
-          tenantId,
-          file: fileName,
-          site: data.site,
-          date: formatDate(new Date()),
-          amount: data.amount,
-          state: caps.isService ? "Geprüft" : "In Prüfung",
-          contractId,
-        })
-        .returning({ id: invoices.id });
-      const fileId = compressed && (await storeFile(db, principal, contractId, "bill", compressed, invoice.id));
+      const invoice = isPhoto
+        ? null
+        : (
+            await db
+              .insert(invoices)
+              .values({
+                tenantId,
+                file: fileName,
+                site: data.site,
+                date: formatDate(new Date()),
+                amount: data.amount,
+                state: caps.isService && !(reading && needsCheck(data.readingKind)) ? "Geprüft" : "In Prüfung",
+                contractId,
+              })
+              .returning({ id: invoices.id })
+          )[0];
+      const fileId = compressed && (await storeFile(db, principal, contractId, isPhoto ? "meter_photo" : "bill", compressed, invoice?.id));
       if (reading) {
         await MeterReadingService.saveReading(db, principal, {
           ...reading,
           contractId,
           register: "",
-          source: "rechnung",
-          kind: "unbekannt",
+          source: isPhoto ? "foto" : "rechnung",
+          kind: data.readingKind,
           usedForBilling: null,
           fileId,
         });
@@ -111,11 +123,13 @@ export class AiDocumentService {
             sites: matchedEntity.sites.includes(data.site) ? matchedEntity.sites : [...matchedEntity.sites, data.site],
           })
           .where(eq(legalEntities.id, matchedEntity.id));
-      } else {
+      } else if (data.companyName || created) {
+        // The first bill of a customer may show no name: then it is the customer's own company.
+        const name = data.companyName || (await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)))[0].name;
         await db.insert(legalEntities).values({
           tenantId,
           code: `GE-${String(entities.length + 1).padStart(3, "0")}`,
-          name: data.companyName,
+          name,
           email: data.email,
           address: data.address,
           sites: [data.site],
@@ -123,11 +137,11 @@ export class AiDocumentService {
         });
       }
 
-      const entityName = matchedEntity?.name ?? data.companyName;
+      const entityName = matchedEntity?.name || data.companyName || data.site;
       await AuditLog.record(
         db,
         principal,
-        matchedEntity ? "Rechnung durch KI zugeordnet" : "Gesellschaft durch KI angelegt",
+        isPhoto ? "Zählerstand per Foto erfasst" : matchedEntity || !data.companyName ? "Rechnung durch KI zugeordnet" : "Gesellschaft durch KI angelegt",
         `${entityName} · ${fileName}${created ? ` · Zählpunkt ${data.meter} ergänzt` : ""}${reading ? ` · Zählerstand ${data.reading} am ${data.readingDate}` : ""}`,
         { viaAi: true },
       );

@@ -38,6 +38,12 @@ describe("GeminiDocumentAnalyzer", () => {
     expect(body.generationConfig.responseJsonSchema.required).toContain("reading");
   });
 
+  it("never takes the supplier for the customer of a bill", async () => {
+    const bill = { companyName: "Musterstrom GmbH", email: "", site: "", address: "", meter: "1", malo: "", provider: "Musterstrom GmbH", type: "Strom", amount: "", consumption: "", reading: "", readingDate: "", readingKind: "geschaetzt", period: "" };
+    google(says(JSON.stringify(bill)));
+    expect(await analyzer.analyzeInvoice({ file: PHOTO, scenario: "new" })).toMatchObject({ companyName: "", provider: "Musterstrom GmbH", readingKind: "geschaetzt" });
+  });
+
   it("refuses blocked, cut-off or wrongly shaped answers instead of guessing", async () => {
     for (const answer of [{ promptFeedback: { blockReason: "OTHER" } }, says('{"meterNumbers":["1A'), says('{"reading":"viel"}')]) {
       google(answer);

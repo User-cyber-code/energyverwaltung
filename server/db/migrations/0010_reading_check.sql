@@ -1,0 +1,1 @@
+ALTER TABLE "meter_readings" ADD COLUMN "checked_at" timestamp with time zone;

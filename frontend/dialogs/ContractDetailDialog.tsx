@@ -1,12 +1,13 @@
 /** Contract detail popup with the role-specific actions. */
 import { useState } from "react";
-import { Camera, FileText, Image as ImageIcon, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Camera, ClipboardCheck, FileText, Image as ImageIcon, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
+import { needsCheck, READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { formatReading } from "@/shared/numbers";
-import type { ReadingCorrectionFields } from "../api/portalApi";
+import type { ReadingCheckFields, ReadingCorrectionFields } from "../api/portalApi";
 import { BillFiles } from "../components/BillFiles";
 import { Detail } from "../components/Detail";
+import { ReadingCheck } from "../components/ReadingCheck";
 import { ReadingFields } from "../components/ReadingFields";
 
 /**
@@ -38,6 +39,8 @@ export function ContractDetailDialog({
   onDeleteInvoice,
   onDeleteReading,
   onDeleteFile,
+  canCheckReadings,
+  onCheckReading,
   onClose,
   onEdit,
   onDelete,
@@ -53,6 +56,9 @@ export function ContractDetailDialog({
   onDeleteInvoice: (invoice: InvoiceDTO) => void;
   onDeleteReading: (reading: MeterReadingDTO) => void;
   onDeleteFile: (file: ContractFileDTO) => void;
+  /** Admin and LORE: compare a billed reading with the bill; resolves true when saved. */
+  canCheckReadings: boolean;
+  onCheckReading: (id: number, fields: ReadingCheckFields) => Promise<boolean>;
   /** Contact person at LORE, if one is configured. */
   contact: ContactDTO | null;
   canDirectEdit: boolean;
@@ -133,12 +139,24 @@ export function ContractDetailDialog({
               <div className={`reading-history-row ${reading.isEstimate ? "estimate" : ""}`} key={reading.id}>
                 <span>{reading.readOn}</span>
                 <strong>{formatReading(reading.value)} {reading.unit}</strong>
-                <span>{READING_KIND_LABELS[reading.kind]}{reading.usedForBilling === false ? " · nicht abgerechnet" : ""}</span>
+                <span>
+                  {READING_KIND_LABELS[reading.kind]}{reading.usedForBilling === false ? " · nicht abgerechnet" : ""}
+                  {reading.checkedOn ? <small className="checked-note">Geprüft am {reading.checkedOn}</small> : needsCheck(reading.kind) && (canCheckReadings && reading.source === "rechnung" ? (
+                    <button className="check-now" onClick={() => setEditingId(editingId === reading.id ? null : reading.id)}>Bitte prüfen</button>
+                  ) : (
+                    <small className="check-hint">Wird noch geprüft</small>
+                  ))}
+                </span>
                 <span>{delta === null ? "Startwert" : `${delta >= 0 ? "+" : ""}${formatReading(delta)} ${reading.unit}`}</span>
                 {reading.fileUrl ? (
                   <a href={reading.fileUrl} target="_blank" rel="noreferrer"><ImageIcon size={14} /> {reading.source === "foto" ? "Foto" : "Rechnung"}</a>
                 ) : (
                   <span />
+                )}
+                {canCheckReadings && reading.source === "rechnung" && (
+                  <button aria-label={`Zählerstand vom ${reading.readOn} prüfen`} title="Prüfen" onClick={() => setEditingId(editingId === reading.id ? null : reading.id)}>
+                    <ClipboardCheck size={14} />
+                  </button>
                 )}
                 {canUpload && reading.source === "foto" && (
                   <button aria-label={`Zählerstand vom ${reading.readOn} korrigieren`} title="Korrigieren" onClick={() => setEditingId(editingId === reading.id ? null : reading.id)}>
@@ -150,7 +168,15 @@ export function ContractDetailDialog({
                     <Trash2 size={14} />
                   </button>
                 )}
-                {editingId === reading.id && (
+                {editingId === reading.id && reading.source === "rechnung" && (
+                  <ReadingCheck
+                    reading={reading}
+                    onCheck={async (fields) => {
+                      if (await onCheckReading(reading.id, fields)) setEditingId(null);
+                    }}
+                  />
+                )}
+                {editingId === reading.id && reading.source === "foto" && (
                   <ReadingFields
                     key={`${reading.readOn}-${reading.value}`}
                     reading={reading}

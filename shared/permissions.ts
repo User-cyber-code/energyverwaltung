@@ -20,6 +20,8 @@ export type Capabilities = {
   canDirectEdit: boolean;
   /** May upload documents (invoices, evidence, AI analysis). */
   canUpload: boolean;
+  /** May confirm readings taken from a bill and thereby the bill itself. */
+  canCheckReadings: boolean;
   /** May create, change and deactivate employee accounts. */
   canManageEmployees: boolean;
 };
@@ -39,6 +41,7 @@ export function capabilitiesOf(actor: Actor): Capabilities {
     isAdmin,
     canDirectEdit: privileged || (rights ? rights.contractsEdit : EDITING_ROLES.includes(actor.customerRole)),
     canUpload: privileged || (rights ? rights.invoicesUpload : UPLOADING_ROLES.includes(actor.customerRole)),
+    canCheckReadings: privileged,
     canManageEmployees: privileged,
   };
 }
@@ -55,6 +58,7 @@ export const DENIED = {
   invoiceReadOnly: "Das Dokument ist schreibgeschützt. Prüfstatus und Rechnungsdaten pflegt das LORE Service-Team.",
   noUpload: "Ihre Rolle darf keine Dokumente hochladen.",
   serviceOnly: "Diese Aktion ist dem LORE Service-Team vorbehalten.",
+  checkByAdmin: "Zählerstände aus Rechnungen bestätigt der Administrator oder das LORE Service-Team.",
   customerOnly: "Diese Anfrage stellt der Kunde selbst.",
   adminOnly: "Nur der Kunden-Administrator und der LORE-Konzernzugang dürfen Mitarbeiterrechte verändern.",
 } as const;

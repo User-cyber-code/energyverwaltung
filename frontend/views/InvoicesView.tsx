@@ -1,7 +1,7 @@
 /** Document centre: bills with their file and contract, AI recognition entry point, team support. */
 import { Download, FileText, Pencil, Send, Sparkles, Trash2, Upload } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { ContractDTO, InvoiceDTO } from "@/shared/domain";
+import { needsCheck, READING_KIND_LABELS, type ContractDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { TEAM_SUPPORT } from "@/shared/support";
 import { BillFiles } from "../components/BillFiles";
 import { showMessage } from "../components/Messages";
@@ -17,6 +17,8 @@ export function InvoicesView({
   canUpload,
   demoMode,
   contracts,
+  readings,
+  canCheckReadings,
   onOpenContract,
   onAiUpload,
   onSend,
@@ -32,6 +34,8 @@ export function InvoicesView({
   /** The collective download exists only as a demo so far. */
   demoMode: boolean;
   contracts: ContractDTO[];
+  readings: MeterReadingDTO[];
+  canCheckReadings: boolean;
   onOpenContract: (contract: ContractDTO) => void;
   onAiUpload: () => void;
   onSend: (invoice: InvoiceDTO) => void;
@@ -89,6 +93,7 @@ export function InvoicesView({
         </div>
         {rows.map((x) => {
           const contract = contracts.find((c) => c.id === x.contractId);
+          const open = readings.find((r) => needsCheck(r.kind) && !r.checkedOn && x.files.some((file) => r.fileUrl === `/api/files/${file.id}`));
           return (
             <div className="invoice-row invoice-action-row" key={x.id}>
               <button className="invoice-main" onClick={() => onEdit(x)}>
@@ -111,6 +116,7 @@ export function InvoicesView({
               <div className="invoice-links">
                 {contract && <button onClick={() => onOpenContract(contract)}>Vertrag {contract.number} · Zähler {contract.meter}</button>}
                 <BillFiles invoice={x} />
+                {open && <span className="check-hint">Zählerstand {open.readOn}: {READING_KIND_LABELS[open.kind]} – {canCheckReadings ? "bitte im Vertrag prüfen" : "wird noch geprüft"}</span>}
                 {canUpload && <button className="danger" onClick={() => onDelete(x)}><Trash2 size={14} /> Löschen</button>}
               </div>
             </div>

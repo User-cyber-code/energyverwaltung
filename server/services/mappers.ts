@@ -14,7 +14,8 @@ import type {
   platformInvoices,
   users,
 } from "@/server/db/schema";
-import { germanFromIso, isEstimate } from "@/server/portfolio/MeterReadings";
+import { germanFromIso } from "@/server/portfolio/MeterReadings";
+import { isEstimate } from "@/shared/domain";
 import {
   DEFAULT_EMPLOYEE_RIGHTS,
   type AuditEntryDTO,
@@ -132,6 +133,7 @@ export function toMeterReadingDTO(row: typeof meterReadings.$inferSelect): Meter
     kind: row.kind,
     isEstimate: isEstimate(row.kind),
     usedForBilling: row.usedForBilling,
+    checkedOn: row.checkedAt && formatDate(row.checkedAt),
     fileUrl: row.fileId ? `/api/files/${row.fileId}` : null,
   };
 }

@@ -5,11 +5,27 @@
  */
 import { z } from "zod";
 import type { ExtractedBillReadings, ExtractedInvoice, ExtractedLetter, ExtractedMeterPhoto } from "@/shared/domain";
-import { LETTER_TYPES } from "@/shared/domain";
+import { LETTER_TYPES, READING_KINDS } from "@/shared/domain";
+import { normalizeKey } from "@/shared/text";
 import type { DocumentAnalyzer, InvoiceAnalysisRequest, LetterAnalysisRequest, UploadedDocument } from "./DocumentAnalyzer";
 
+/** How suppliers print the "Ableseart"; the letters differ, so the bill's own legend decides. */
+const readingKind = (which: string, extra = "") =>
+  z.enum(READING_KINDS).describe(
+    `Ableseart ${which}. Suche im ganzen Dokument: neben oder unter dem Zählerstand, in der Zählertabelle, in Fußnoten und in der Legende. ` +
+      "Buchstaben und Zeichen bedeuten bei jedem Versorger etwas anderes: Entscheidend ist die Legende dieses Dokuments. " +
+      "Ein Zeichen wie * gilt nur für den Wert, an dem es steht. " +
+      "Nur wenn es keine Legende gibt: A = kunde, B = netzbetreiber, C = berechnet, D = vorjahr, E = geschaetzt. " +
+      "geschaetzt = geschätzt, Schätzung, Schätzwert, maschinell geschätzt; " +
+      "berechnet = rechnerisch ermittelt, berechnet, hochgerechnet, Ersatzwert; " +
+      "kunde = Kundenablesung, Selbstablesung, vom Kunden mitgeteilt; " +
+      "netzbetreiber = abgelesen durch Netzbetreiber, Messstellenbetreiber, Versorger, Fernauslesung; " +
+      `vorjahr = aus der Vorjahresrechnung übernommen; ${extra}` +
+      "unbekannt = nur wenn das Dokument dazu wirklich nichts sagt",
+  );
+
 const InvoiceSchema = z.object({
-  companyName: z.string().describe("Rechnungsempfänger / Gesellschaft"),
+  companyName: z.string().describe("Rechnungsempfänger (Kunde: Person oder Gesellschaft aus dem Adressfeld). NIE der Energieversorger bzw. Rechnungssteller; leer, wenn kein Kunde genannt ist"),
   email: z.string().describe("E-Mail-Adresse des Rechnungsempfängers (Kunde). NIE die Adresse des Versorgers oder seines Kundenservice; im Zweifel leer"),
   site: z.string().describe("Objekt- bzw. Standortbezeichnung"),
   address: z.string().describe("Lieferadresse (Straße Hausnummer, Ort)"),
@@ -25,6 +41,7 @@ const InvoiceSchema = z.object({
     .string()
     .describe('Abgelesener Zählerstand mit Einheit, z. B. "63.438,1 kWh" (bei mehreren der neueste); leer, wenn keiner angegeben ist'),
   readingDate: z.string().describe("Ablesedatum dieses Zählerstands TT.MM.JJJJ, leer wenn nicht angegeben"),
+  readingKind: readingKind("genau dieses Zählerstands", "foto = das Dokument ist nur ein Foto des Zählers, keine Rechnung; "),
   period: z.string().describe('Abrechnungszeitraum, z. B. "01.01.2025 – 31.12.2025"'),
 });
 
@@ -76,13 +93,12 @@ const BillReadingsSchema = z.object({
         date: z.string().describe("Datum TT.MM.JJJJ"),
         value: z.number().describe("Zählerstand als Zahl (Tausenderpunkte entfernen: 10.116 → 10116)"),
         register: z.string().describe('Registercode, z. B. "1.8.0", leer wenn nicht angegeben'),
-        code: z.string().describe("Ableseart-Buchstabe A, B, C, D oder E; leer wenn nicht angegeben"),
+        kind: readingKind("dieses Zählerstands"),
         usedForBilling: z.boolean().describe("Für die Rechnungslegung verwendet (Haken) = true, Strich = false"),
       }),
     )
     .describe(
-      "Jeder einzelne Zählerstand der Rechnung, v. a. aus der Tabelle der zugrunde liegenden Zählerstände " +
-        "(Ableseart A = Kundenwert, B = Netzbetreiber/MSB, C = Berechnung, D = Vorjahresrechnung, E = geschätzt).",
+      "Jeder einzelne Zählerstand der Rechnung, v. a. aus der Tabelle der zugrunde liegenden Zählerstände.",
     ),
 });
 
@@ -103,13 +119,16 @@ export abstract class ModelDocumentAnalyzer implements DocumentAnalyzer {
   /** Reads an annual bill; without a file the fallback answers. */
   async analyzeInvoice(request: InvoiceAnalysisRequest): Promise<ExtractedInvoice> {
     if (!request.file) return this.fallback.analyzeInvoice(request);
-    return this.extract(
+    const data = await this.extract(
       [request.file],
       "Lies diese Jahresabrechnung und extrahiere die Felder. Unterscheide genau: Der Zählerstand ist die Zahl auf dem Zähler, " +
-        "der Verbrauch ist die Differenz zweier Zählerstände. Ist das Bild nur ein Foto eines Zählers, gehört die Zahl in den " +
+        "der Verbrauch ist die Differenz zweier Zählerstände. Prüfe besonders sorgfältig, ob der Zählerstand abgelesen oder geschätzt wurde. " +
+        "Ist das Bild nur ein Foto eines Zählers, gehört die Zahl in den " +
         "Zählerstand und der Verbrauch bleibt leer. Bei Walzenzählwerken ist die rot umrandete letzte Walze die Nachkommastelle.",
       InvoiceSchema,
     );
+    // Without a customer on the bill the model sometimes names the supplier instead.
+    return normalizeKey(data.companyName) === normalizeKey(data.provider) ? { ...data, companyName: "" } : data;
   }
 
   /** Classifies a supplier letter; without a file the fallback answers. */

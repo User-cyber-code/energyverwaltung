@@ -10,6 +10,7 @@ import {
   ENERGY_TYPES,
   INVOICE_SCENARIOS,
   LETTER_TYPES,
+  READING_KINDS,
 } from "@/shared/domain";
 
 const text = z.string().trim().max(500).default("");
@@ -117,7 +118,8 @@ export const employeeInput = z.object({
 export type EmployeeInput = z.infer<typeof employeeInput>;
 
 export const extractedInvoiceInput = z.object({
-  companyName: requiredText("Bitte den Namen der Gesellschaft prüfen."),
+  /** Not needed when the contract is known (see entityOfBill). */
+  companyName: text,
   email: text,
   /** Bills rarely name the building; empty = taken from the known meter or address. */
   site: text,
@@ -131,12 +133,15 @@ export const extractedInvoiceInput = z.object({
   consumption: text,
   reading: text,
   readingDate: text,
+  readingKind: z.enum(READING_KINDS).default("unbekannt"),
   period: text,
 });
 
 export const invoiceImportInput = z.object({
   fileName: text,
   data: extractedInvoiceInput,
+  /** Contract the user chose instead of the suggested one. */
+  contractId: z.number().int().positive().optional(),
 });
 export type InvoiceImportInput = z.infer<typeof invoiceImportInput>;
 
@@ -206,6 +211,15 @@ export const readingCorrectionInput = z
   })
   .refine((input) => input.readOn !== undefined || input.value !== undefined, "Es wurde nichts geändert.");
 export type ReadingCorrectionInput = z.infer<typeof readingCorrectionInput>;
+
+/** The admin or LORE compared a billed reading with the bill. */
+export const readingCheckInput = z.object({
+  kind: z.enum(READING_KINDS),
+  value: z.number({ error: "Bitte den Zählerstand als Zahl eingeben." }).min(0).max(999_999_999),
+  /** The whole bill is correct → its state becomes "Geprüft". */
+  billCorrect: z.boolean(),
+});
+export type ReadingCheckInput = z.infer<typeof readingCheckInput>;
 
 /** Optional fields sent with a meter photo or bill upload (multipart form). */
 export const meterUploadOptions = z.object({

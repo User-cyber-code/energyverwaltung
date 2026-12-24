@@ -352,6 +352,8 @@ export type ExtractedInvoice = {
   reading: string;
   /** Day of that reading, "31.12.2025". */
   readingDate: string;
+  /** Real or estimated, as printed on the bill; "foto" if the document is just a meter photo. */
+  readingKind: ReadingKind;
   period: string;
 };
 
@@ -376,7 +378,8 @@ export type ExtractedLetter = {
 export type ReadingSource = "foto" | "rechnung";
 
 /**
- * Who took the reading. Bills mark this with the German "Ableseart" letter:
+ * Who took the reading. Bills print this as "Ableseart", in words or letters.
+ * The letters differ between suppliers; a common set is:
  *   A = Kundenwert (customer)          → kunde
  *   B = abgelesen vom Netzbetreiber/MSB → netzbetreiber
  *   C = berechnet (Lastprofil)          → berechnet   (estimate!)
@@ -398,6 +401,16 @@ export const READING_KIND_LABELS: Record<ReadingKind, string> = {
   unbekannt: "Ableseart unbekannt",
 };
 
+/** True for values the supplier calculated or estimated instead of reading the meter. */
+export function isEstimate(kind: ReadingKind): boolean {
+  return kind === "berechnet" || kind === "geschaetzt";
+}
+
+/** Estimated or unclear readings must be checked by the admin or LORE before the bill counts as correct. */
+export function needsCheck(kind: ReadingKind): boolean {
+  return isEstimate(kind) || kind === "unbekannt";
+}
+
 /** One stored meter reading. */
 export type MeterReadingDTO = {
   id: number;
@@ -413,6 +426,8 @@ export type MeterReadingDTO = {
   isEstimate: boolean;
   /** Bills only: used by the supplier for the invoice; null for photos. */
   usedForBilling: boolean | null;
+  /** Day the admin or LORE confirmed the reading ("24.12.2026"); null = not confirmed. */
+  checkedOn: string | null;
   /** Download link of the photo/bill (`/api/files/<id>`), null if none. */
   fileUrl: string | null;
 };
@@ -440,8 +455,8 @@ export type ExtractedBillReading = {
   date: string;
   value: number;
   register: string;
-  /** Ableseart letter A–E as printed; empty if the bill does not say. */
-  code: string;
+  /** Ableseart, translated with the bill's own legend. */
+  kind: ReadingKind;
   usedForBilling: boolean;
 };
 

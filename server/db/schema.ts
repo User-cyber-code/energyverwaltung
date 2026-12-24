@@ -287,6 +287,8 @@ export const meterReadings = pgTable(
     kind: text("kind").$type<ReadingKind>().notNull(),
     /** Bills only: did the supplier use this reading for the invoice? NULL for photos. */
     usedForBilling: boolean("used_for_billing"),
+    /** Set when the admin or LORE compared the reading with the bill and confirmed it. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
     fileId: integer("file_id").references(() => storedFiles.id, { onDelete: "set null" }),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

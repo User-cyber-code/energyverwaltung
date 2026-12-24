@@ -17,13 +17,11 @@ import {
   actualValueOn,
   consumptionBetween,
   findMeter,
-  isEstimate,
   isoFromGerman,
-  kindFromBillCode,
   normalizeMeterNumber,
   previousReading,
 } from "@/server/portfolio/MeterReadings";
-import type { ExtractedBillReadings, ExtractedMeterPhoto } from "@/shared/domain";
+import { isEstimate, type ExtractedBillReadings, type ExtractedMeterPhoto } from "@/shared/domain";
 import { formatReading, parseReading } from "@/shared/numbers";
 import { readingCorrectionInput } from "@/server/services/inputs";
 import { createTestApp, expectError, type TestApp } from "./helpers";
@@ -81,15 +79,7 @@ describe("reading rules", () => {
     expect(formatReading(1234.567, 3)).toBe("1.234,567");
   });
 
-  it("maps the Ableseart letters and marks only C and E as estimates", () => {
-    expect(["A", "B", "C", "D", "E", ""].map(kindFromBillCode)).toEqual([
-      "kunde",
-      "netzbetreiber",
-      "berechnet",
-      "vorjahr",
-      "geschaetzt",
-      "unbekannt",
-    ]);
+  it("marks only calculated and estimated readings as estimates", () => {
     expect(["kunde", "netzbetreiber", "vorjahr", "foto"].some((k) => isEstimate(k as never))).toBe(false);
     expect(isEstimate("berechnet") && isEstimate("geschaetzt")).toBe(true);
   });
@@ -238,8 +228,8 @@ describe("MeterReadingService", () => {
     ai.bill = {
       ...SAMPLE_BILL,
       readings: [
-        { date: "31.12.2025", value: 3154, register: "1.8.0", code: "B", usedForBilling: true },
-        { date: "21.10.2026", value: 10480, register: "1.8.0", code: "E", usedForBilling: true }, // estimated, far too high
+        { date: "31.12.2025", value: 3154, register: "1.8.0", kind: "netzbetreiber", usedForBilling: true },
+        { date: "21.10.2026", value: 10480, register: "1.8.0", kind: "geschaetzt", usedForBilling: true }, // estimated, far too high
       ],
     };
     const outcome = await app.services.readings.importBill(admin, BILL_PAGES.slice(0, 2), {});
@@ -266,7 +256,7 @@ describe("MeterReadingService", () => {
   });
 
   it("asks for a photo when an estimate was billed and no own reading exists yet", async () => {
-    ai.bill = { ...SAMPLE_BILL, readings: [{ date: "21.10.2026", value: 10480, register: "1.8.0", code: "C", usedForBilling: true }] };
+    ai.bill = { ...SAMPLE_BILL, readings: [{ date: "21.10.2026", value: 10480, register: "1.8.0", kind: "berechnet", usedForBilling: true }] };
     const outcome = await app.services.readings.importBill(admin, BILL_PAGES.slice(0, 1), {});
     if (outcome.status !== "saved") throw new Error("expected saved");
     expect(outcome.checks[0]).toMatchObject({ verdict: "schaetzung" });

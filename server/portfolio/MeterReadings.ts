@@ -7,7 +7,6 @@
  *  - How much was consumed since the previous reading?
  *  - Did the supplier bill an estimate although we have a real value?
  */
-import type { ReadingKind } from "@/shared/domain";
 
 /** A reading reduced to what the calculations need. */
 export type ReadingPoint = { readOn: string /* YYYY-MM-DD */; value: number };
@@ -55,31 +54,6 @@ export function findMeter<T extends MeterCandidate>(numbers: string[], candidate
     );
   });
   return partial.length === 1 ? partial[0] : null;
-}
-
-// ── Real or estimated? ──────────────────────────────────────────────────────
-
-/** Maps the bill's "Ableseart" letter (A–E) to our reading kind. */
-export function kindFromBillCode(code: string): ReadingKind {
-  switch (code.trim().toUpperCase()) {
-    case "A":
-      return "kunde";
-    case "B":
-      return "netzbetreiber";
-    case "C":
-      return "berechnet";
-    case "D":
-      return "vorjahr";
-    case "E":
-      return "geschaetzt";
-    default:
-      return "unbekannt";
-  }
-}
-
-/** True for values the supplier calculated or estimated instead of reading the meter. */
-export function isEstimate(kind: ReadingKind): boolean {
-  return kind === "berechnet" || kind === "geschaetzt";
 }
 
 // ── Dates ───────────────────────────────────────────────────────────────────
