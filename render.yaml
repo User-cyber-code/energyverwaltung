@@ -1,0 +1,23 @@
+# Free demo hosting on Render.com: demo data only, no keys, no customer data.
+# The free instance has 512 MB RAM and an ephemeral disk: after 15 idle minutes it
+# sleeps, wakes up in about a minute and starts again with fresh demo data.
+services:
+  - type: web
+    name: lore-energieportal-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    # The demo database is created here, because creating it at start needs too much memory.
+    buildCommand: npm ci --include=dev && npm run build && npm run db:seed
+    startCommand: npm start
+    healthCheckPath: /login
+    autoDeployTrigger: commit
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384

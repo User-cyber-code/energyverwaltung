@@ -28,7 +28,9 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
   GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
   GHOSTSCRIPT_PATH: z.string().optional().transform((v) => v || undefined),
-  PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  PUBLIC_APP_URL: z.string().optional().transform((v) => v || undefined).pipe(z.string().url().optional()),
+  /** Set by Render.com; used when PUBLIC_APP_URL is empty. */
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
   CONTACT_NAME: z.string().default(""),
   CONTACT_ROLE: z.string().default(""),
   CONTACT_PHONE: z.string().default(""),
@@ -125,7 +127,7 @@ export function getConfig(): AppConfig {
         ? DEMO_CONTACT
         : null,
     ghostscriptPath: env.GHOSTSCRIPT_PATH,
-    publicAppUrl: env.PUBLIC_APP_URL.replace(/\/$/, ""),
+    publicAppUrl: (env.PUBLIC_APP_URL ?? env.RENDER_EXTERNAL_URL ?? "http://localhost:3000").replace(/\/$/, ""),
     smtp:
       env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD
         ? { host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, password: env.SMTP_PASSWORD }

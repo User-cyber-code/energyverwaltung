@@ -6,6 +6,12 @@ The interface is identical to the live demo. Behind it are now a real backend, a
 - **Diagrams (UML, classes, ER, sequences):** [docs/diagrams.md](docs/diagrams.md)
 - **User access, onboarding, roadmap:** [docs/ACCESS.md](docs/ACCESS.md)
 
+## Put the demo online (link for others)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/User-cyber-code/energyverwaltung)
+
+Creates a free public demo from [`render.yaml`](render.yaml). Anyone with the link can open it without an account. After 15 idle minutes it sleeps; the next visit takes about a minute and starts with fresh demo data.
+
 ## Try it in the browser (demo data)
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/User-cyber-code/energyverwaltung)

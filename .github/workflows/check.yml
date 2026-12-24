@@ -1,0 +1,47 @@
+# Checks every upload on Linux: types, lint, tests, build, and the demo start with 512 MB RAM (as on Render).
+name: Check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.13.0, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+  demo:
+    runs-on: ubuntu-latest
+    env:
+      DEMO_MODE: "true"
+      SESSION_SECRET: only-for-this-check-only-for-this-check-0123
+      NODE_OPTIONS: --max-old-space-size=384
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.13.0, cache: npm }
+      - name: Build exactly as on Render
+        run: npm ci --include=dev && npm run build && npm run db:seed
+      - run: npm run typecheck
+      - name: Start with 512 MB and use the portal
+        run: |
+          docker run -d --name portal --memory=512m --memory-swap=512m --cpus=0.5 --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e DEMO_MODE -e SESSION_SECRET -e NODE_OPTIONS -e PORT=10000 -e RENDER_EXTERNAL_URL=https://demo.example.com \
+            -p 10000:10000 -v "$PWD:/app" -w /app node:22.13.0-slim npm start
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:10000/login && break; sleep 1; done
+          echo "ready after ${i}s"
+          curl -sf -c jar -o /dev/null http://localhost:10000/
+          # The login cookie is only sent over HTTPS; curl gets it handed over directly.
+          COOKIE=$(awk 'NF>=7 {print $6"="$7}' jar | tail -n 1)
+          curl -sf -H "Cookie: $COOKIE" -o /dev/null -w "portal data %{http_code}\n" http://localhost:10000/api/portal
+          curl -sf -H "Cookie: $COOKIE" -F "file=@tests/fixtures/samples/zaehler-digital-landisgyr.jpg;type=image/jpeg" -o /dev/null -w "meter photo %{http_code}\n" http://localhost:10000/api/meter-readings/photo
+          docker stats --no-stream portal
+          test "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' portal)" = "true false"
+      - if: always()
+        run: docker logs portal
