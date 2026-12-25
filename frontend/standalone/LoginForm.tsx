@@ -37,6 +37,7 @@ export function LoginForm() {
         <label htmlFor="login-email">E-Mail-Adresse</label>
         <input id="login-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <PasswordField id="login-password" label="Passwort" autoComplete="current-password" value={password} onChange={setPassword} required />
+        <a className="login-forgot" href="/forgot-password">Passwort vergessen?</a>
         <FormError message={error} />
         <button className="primary" type="submit" disabled={busy}>{busy ? "Wird angemeldet …" : "Anmelden"}</button>
         <p className="login-help"><strong>Als Kunde zum ersten Mal hier?</strong> Öffnen Sie den Link aus Ihrer Einladung und legen Sie Ihr Passwort fest. Danach melden Sie sich hier mit Ihrer E-Mail-Adresse an.</p>

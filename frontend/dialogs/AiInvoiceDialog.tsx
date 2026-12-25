@@ -4,8 +4,9 @@
  * for display; the server repeats the matching when importing.
  */
 import { useRef, useState } from "react";
-import { CheckCircle2, Plus, Sparkles, Upload, Zap } from "lucide-react";
+import { CheckCircle2, Plus, Sparkles, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ContractMatch } from "../components/ContractMatch";
 import { showMessage } from "../components/Messages";
 import { germanDay, isoDay, todayIso } from "../components/ReadingFields";
 import { contractOfBill, entityOfBill } from "@/shared/billMatch";
@@ -22,6 +23,7 @@ const EXTRACTED_FIELDS = [
   ["meter", "Zählernummer"],
   ["malo", "MaLo-ID"],
   ["provider", "Versorger"],
+  ["invoiceDate", "Rechnungsdatum"],
   ["amount", "Rechnungsbetrag"],
   ["consumption", "Jahresverbrauch"],
   ["reading", "Zählerstand"],
@@ -58,7 +60,6 @@ export function AiInvoiceDialog({
   const [data, setData] = useState<ExtractedInvoice | null>(null);
   /** Contract chosen by hand; null = the suggested one. */
   const [chosenId, setChosenId] = useState<number | null>(null);
-  const [choosing, setChoosing] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
 
   /** Sends the document to the analyzer and switches to the review step. */
@@ -74,7 +75,6 @@ export function AiInvoiceDialog({
       const { reading, readingDate } = result.data;
       setData({ ...result.data, readingDate: readingDate || (reading ? germanDay(todayIso()) : "") });
       setChosenId(null);
-      setChoosing(false);
       setPhase("review");
     } catch (error) {
       showMessage(error instanceof Error ? error.message : "Analyse fehlgeschlagen.");
@@ -157,25 +157,22 @@ export function AiInvoiceDialog({
               </span>
               {nameMissing && <button onClick={() => nameField.current?.focus()}>Namen eintragen</button>}
             </div>
-            <div className={`entity-match ${contract ? "matched" : "new"}`}>
-              <div><Zap /></div>
-              <span>
-                <small>VERTRAGS-ABGLEICH</small>
-                <strong>{contract ? (chosenId ? "Vertrag ausgewählt" : "Passender Vertrag gefunden") : "Neuer Zählpunkt erkannt"}</strong>
-                <p>{contract ? `${isPhoto ? "Der Zählerstand" : "Die Rechnung"} wird bei Vertrag ${contract.number} gespeichert: ${contract.site} · Zähler ${contract.meter}` : `${data.meter || "Zählernummer fehlt"} · ${data.address || "Adresse fehlt"}. Es wird ein neuer Vertrag angelegt.`}</p>
-                {choosing && (
-                  <select aria-label="Vertrag wählen" value={chosenId ?? ""} onChange={(event) => setChosenId(Number(event.target.value) || null)}>
-                    <option value="">Automatisch zuordnen</option>
-                    {contracts.map((c) => <option key={c.id} value={c.id}>{c.site} · Zähler {c.meter} · {c.number}</option>)}
-                  </select>
-                )}
-              </span>
-              {!choosing && contracts.length > 0 && <button onClick={() => setChoosing(true)}>{contract ? "Anderen Vertrag wählen" : "Vertrag wählen"}</button>}
-            </div>
+            <ContractMatch
+              contracts={contracts}
+              contract={contract}
+              chosenId={chosenId}
+              onChoose={setChosenId}
+              missingTitle="Neuer Zählpunkt erkannt"
+              text={
+                contract
+                  ? `${isPhoto ? "Der Zählerstand" : "Die Rechnung"} wird bei Vertrag ${contract.number} gespeichert: ${contract.site} · Zähler ${contract.meter}`
+                  : `${data.meter || "Zählernummer fehlt"} · ${data.address || "Adresse fehlt"}. Es wird ein neuer Vertrag angelegt.`
+              }
+            />
             <div className="ai-extracted-grid">
               {EXTRACTED_FIELDS.map(([key, label]) => (
-                <label key={key}><span>{label}</span>{key === "readingDate" ? (
-                  <input type="date" max={todayIso()} value={isoDay(data.readingDate)} onChange={(event) => setData({ ...data, readingDate: germanDay(event.target.value) })} />
+                <label key={key}><span>{label}</span>{key === "readingDate" || key === "invoiceDate" ? (
+                  <input type="date" max={todayIso()} value={isoDay(data[key])} onChange={(event) => setData({ ...data, [key]: germanDay(event.target.value) })} />
                 ) : key === "readingKind" ? (
                   <select value={data.readingKind} onChange={(event) => setData({ ...data, readingKind: event.target.value as ReadingKind })}>
                     {READING_KINDS.map((kind) => <option key={kind} value={kind}>{READING_KIND_LABELS[kind]}</option>)}

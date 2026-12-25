@@ -2,7 +2,7 @@
  * Password hashing with scrypt (Node built-in, memory-hard, no native addon).
  * Stored format: "scrypt$<salt-base64>$<hash-base64>".
  */
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -13,6 +13,14 @@ export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const hash = await scrypt(password, salt, KEY_LENGTH);
   return `scrypt$${salt.toString("base64")}$${hash.toString("base64")}`;
+}
+
+/**
+ * Short mark of the stored hash, kept in every session: after a password
+ * change it no longer fits, so all sessions opened before are signed out.
+ */
+export function passwordFingerprint(stored: string | null): string {
+  return createHash("sha256").update(stored ?? "").digest("base64url").slice(0, 16);
 }
 
 /** Checks a plain password against a stored hash in constant time. */

@@ -15,6 +15,8 @@ export type SessionPayload = {
   uid: number;
   /** Tenant the user works on (relevant for LORE staff). */
   tid: number;
+  /** Mark of the password the session was opened with (see passwordFingerprint). */
+  pwd?: string;
   /** LORE staff only: the portal is shown as the customer or its admin sees it. */
   view?: Exclude<AccessMode, "service">;
   /** Demo mode or customer view: the chosen customer role. */

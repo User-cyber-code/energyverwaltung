@@ -2,6 +2,9 @@
  * Validation schemas for every request body. Route handlers parse with these
  * before calling a service, so services receive clean, typed input.
  */
+import type { LetterField } from "@/shared/letterChanges";
+import { ALL_YEARS } from "@/shared/invoiceYears";
+import { isoFromGerman } from "@/server/portfolio/MeterReadings";
 import { DEFAULT_PLAN_ID, PLAN_IDS } from "@/shared/plans";
 import { z } from "zod";
 import {
@@ -129,6 +132,7 @@ export const extractedInvoiceInput = z.object({
   malo: text,
   provider: text,
   type: z.string().trim().default("Strom"),
+  invoiceDate: text,
   amount: text,
   consumption: text,
   reading: text,
@@ -145,10 +149,25 @@ export const invoiceImportInput = z.object({
 });
 export type InvoiceImportInput = z.infer<typeof invoiceImportInput>;
 
+/** Empty or a German date such as "31.12.2026". */
+const optionalGermanDate = text.refine((value) => value === "" || isoFromGerman(value) !== null, "Bitte das Datum als TT.MM.JJJJ eintragen.");
+
+/** New contract values from a supplier letter; empty = unchanged. */
+const letterChangesInput = z.object({
+  price: text,
+  base: text,
+  cost: text,
+  start: optionalGermanDate,
+  end: optionalGermanDate,
+  cancellation: text,
+  meter: text,
+} satisfies Record<LetterField, z.ZodType>);
+
 export const letterImportInput = z.object({
-  type: z.string().trim().min(1),
-  site: z.string().trim().min(1),
-  summary: z.string().trim().min(1),
+  type: z.enum(LETTER_TYPES),
+  effectiveFrom: text,
+  contractId: z.number({ error: "Bitte den Vertrag wählen, zu dem das Schreiben gehört." }).int().positive(),
+  changes: letterChangesInput,
 });
 export type LetterImportInput = z.infer<typeof letterImportInput>;
 
@@ -161,6 +180,14 @@ export const accessViewInput = z.object({
   customerRole: z.enum(CUSTOMER_ROLES).optional(),
   /** LORE staff: the customer to look at; empty = the one that is open. */
   tenantId: z.number().int().positive().optional(),
+});
+
+/** Year of the ZIP download: "2026" or all years. */
+export const invoiceYearInput = z.union([z.literal(ALL_YEARS), z.string().regex(/^\d{4}$/)], { error: "Ungültiges Jahr." });
+
+/** "Passwort vergessen". */
+export const passwordResetInput = z.object({
+  email: z.string().trim().toLowerCase().max(300).email("Bitte eine gültige E-Mail-Adresse eintragen."),
 });
 
 export const credentialsInput = z.object({
@@ -190,7 +217,7 @@ export const firstAdminInput = z.object({
 });
 export type FirstAdminInput = z.infer<typeof firstAdminInput>;
 
-/** The invited person chooses a password. */
+/** The person behind an invitation or password link chooses a password. */
 export const acceptInvitationInput = z.object({
   password: z.string().max(200),
 });

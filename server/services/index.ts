@@ -19,6 +19,7 @@ import { InvitationService } from "./InvitationService";
 import { InvoiceService } from "./InvoiceService";
 import { LocationService } from "./LocationService";
 import { MeterReadingService } from "./MeterReadingService";
+import { PasswordResetService } from "./PasswordResetService";
 import { PortalQueryService } from "./PortalQueryService";
 import { QuotaRequestService } from "./QuotaRequestService";
 import { SetupService } from "./SetupService";
@@ -47,6 +48,7 @@ export function createServices({ db, config, mailer, analyzer }: ServiceDependen
     changeRequests,
     employees: new EmployeeService(db, invitations),
     invitations,
+    passwordReset: new PasswordResetService(db, mailer, invitations),
     ai: new AiDocumentService(db, analyzer, compressor),
     readings: new MeterReadingService(db, analyzer, compressor, changeRequests),
     quota,

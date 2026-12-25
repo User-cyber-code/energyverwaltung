@@ -108,7 +108,7 @@ export function ContractDetailDialog({
         </div>
         {files.filter((file) => file.contractId === contract?.id).map((file) => (
           <div className="contract-file-row" key={file.id}>
-            <a className="contract-file" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><FileText size={16} /> {file.fileName}</a>
+            <a className="contract-file" href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><FileText size={16} /> <span>{file.fileName}{file.note && <small>{file.note}</small>}</span></a>
             {canDirectEdit && <button className="delete-icon" aria-label={`${file.fileName} löschen`} title="Löschen" onClick={() => onDeleteFile(file)}><Trash2 size={14} /></button>}
           </div>
         ))}

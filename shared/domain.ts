@@ -302,7 +302,8 @@ export type CustomerSummaryDTO = {
 /** The customer's contact person at LORE. */
 export type ContactDTO = { name: string; role: string; phone: string; email: string };
 
-export type ContractFileDTO = { id: number; contractId: number; fileName: string };
+/** A document stored with a contract. `note` tells what a supplier letter changed; empty for other documents. */
+export type ContractFileDTO = { id: number; contractId: number; fileName: string; note: string };
 
 export type PortalSnapshot = {
   session: SessionDTO;
@@ -317,7 +318,7 @@ export type PortalSnapshot = {
   contracts: ContractDTO[];
   /** Contact person at LORE; null until one is configured. */
   contact: ContactDTO | null;
-  /** Documents attached when a contract was added. */
+  /** Documents and supplier letters stored with the contracts. */
   contractFiles: ContractFileDTO[];
   invoices: InvoiceDTO[];
   changeRequests: ChangeRequestDTO[];
@@ -345,6 +346,8 @@ export type ExtractedInvoice = {
   malo: string;
   provider: string;
   type: string;
+  /** Date printed on the bill; empty if none. */
+  invoiceDate: string;
   amount: string;
   /** Energy used in the billing period – never the figure on the meter. */
   consumption: string;
@@ -363,13 +366,25 @@ export type ExtractedLetter = {
   confidence: number;
   company: string;
   site: string;
+  /** Supply address, never the supplier's own. */
+  address: string;
+  /** Meter the letter is about; for a meter swap the old one. */
   meter: string;
+  /** Meter swap only: number of the new meter. */
+  newMeter: string;
+  malo: string;
+  /** "Strom", "Gas" …; empty if unclear. */
+  energy: string;
   provider: string;
   effectiveFrom: string;
+  /** Prices as printed, with their unit; shared/letterChanges.ts converts them. */
   newWorkPrice: string;
   newBasePrice: string;
-  action: string;
-  summary: string;
+  newInstalment: string;
+  contractStart: string;
+  contractEnd: string;
+  /** Last day to give notice. */
+  noticeDate: string;
 };
 
 // ── Meter readings (Zählerstände) from photos and bills ─────────────────────
@@ -465,6 +480,8 @@ export type ExtractedBillReadings = {
   meterNumber: string;
   malo: string;
   provider: string;
+  /** Date printed on the bill; empty if none. */
+  invoiceDate: string;
   /** "06.12.2025 – 21.10.2026" */
   period: string;
   /** Rechnungsbetrag / Zahlbetrag, e.g. "845,20 €". */

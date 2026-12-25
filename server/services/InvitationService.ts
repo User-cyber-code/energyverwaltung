@@ -8,28 +8,33 @@
  *     /invite/<token> plus the link to the mobile app download page.
  *  3. They choose their own password and are signed in — in the browser or,
  *     via app link, directly inside the mobile app.
+ *
+ * PasswordResetService uses the same one-time links for "Passwort vergessen".
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { hashPassword } from "@/server/auth/password";
 import type { AppConfig } from "@/server/config/env";
 import { ConflictError, ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
-import { invitations, tenants, users } from "@/server/db/schema";
+import { invitations, tenants, users, type LinkPurpose } from "@/server/db/schema";
 import type { Mailer } from "@/server/mail/Mailer";
 import { DENIED } from "@/shared/permissions";
 import type { InviteCustomerInput } from "./inputs";
 
 const VALID_DAYS = 7;
+export const RESET_LINK_HOURS = 24;
+/** How long a link can be used, in hours. */
+const VALID_HOURS: Record<LinkPurpose, number> = { invitation: VALID_DAYS * 24, password_reset: RESET_LINK_HOURS };
 const MIN_PASSWORD_LENGTH = 8;
-const INVALID_LINK = "Dieser Einladungslink ist ungültig oder abgelaufen. Bitte fordern Sie eine neue Einladung an.";
+const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen an.";
 
 /** The person an invitation is for. */
 export type InvitedUser = { id: number; email: string; firstName: string; tenantId: number | null };
 
 /** What the /invite page shows before the password is set. */
-export type InvitationDetails = { firstName: string; email: string; company: string };
+export type InvitationDetails = { purpose: LinkPurpose; firstName: string; email: string; company: string };
 
 export class InvitationService {
   constructor(
@@ -38,22 +43,27 @@ export class InvitationService {
     private readonly config: AppConfig,
   ) {}
 
+  /** Creates a one-time link with which the user can choose a password. */
+  async createPasswordLink(db: Database, userId: number, purpose: LinkPurpose, createdBy: Principal | null): Promise<string> {
+    const token = randomBytes(32).toString("base64url");
+    await db.insert(invitations).values({
+      userId,
+      purpose,
+      tokenHash: InvitationService.hash(token),
+      expiresAt: new Date(Date.now() + VALID_HOURS[purpose] * 60 * 60 * 1000),
+      createdBy: createdBy?.userId ?? null,
+    });
+    return `${this.config.publicAppUrl}/invite/${token}`;
+  }
+
   /**
-   * Creates a one-time token for `user` and e-mails the link. Runs on the
+   * Creates a one-time link for `user` and e-mails it. Runs on the
    * caller's transaction (`db`), so a failed e-mail rolls the account back.
    * Returns the link; see `linkToShare` for when the UI may show it.
    */
   async inviteUser(db: Database, invitedBy: Principal | null, user: InvitedUser): Promise<string> {
-    const token = randomBytes(32).toString("base64url");
-    await db.insert(invitations).values({
-      userId: user.id,
-      tokenHash: InvitationService.hash(token),
-      expiresAt: new Date(Date.now() + VALID_DAYS * 24 * 60 * 60 * 1000),
-      createdBy: invitedBy?.userId ?? null,
-    });
-
     const company = await this.companyName(db, user.tenantId);
-    const link = `${this.config.publicAppUrl}/invite/${token}`;
+    const link = await this.createPasswordLink(db, user.id, "invitation", invitedBy);
     await this.mailer.send({
       to: user.email,
       subject: `Ihr Zugang zum LORE Energieportal${company ? ` – ${company}` : ""}`,
@@ -114,20 +124,20 @@ export class InvitationService {
 
   /** Returns who the link is for, or throws when it is unknown/used/expired. */
   async describe(token: string): Promise<InvitationDetails> {
-    const { user } = await this.requireOpen(this.db, token);
-    return { firstName: user.firstName, email: user.email, company: await this.companyName(this.db, user.tenantId) };
+    const { invitation, user } = await this.requireOpen(this.db, token);
+    return { purpose: invitation.purpose, firstName: user.firstName, email: user.email, company: await this.companyName(this.db, user.tenantId) };
   }
 
-  /** Sets the chosen password, activates the account and returns the user id to sign in. */
+  /** Sets the chosen password, uses up every open link of the account and returns the user id to sign in. */
   async accept(token: string, password: string): Promise<number> {
     if (password.length < MIN_PASSWORD_LENGTH) {
       throw new ValidationError(`Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen haben.`);
     }
     return this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      const { invitation, user } = await this.requireOpen(db, token);
+      const { user } = await this.requireOpen(db, token);
       await db.update(users).set({ passwordHash: await hashPassword(password), active: true }).where(eq(users.id, user.id));
-      await db.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, invitation.id));
+      await db.update(invitations).set({ acceptedAt: new Date() }).where(and(eq(invitations.userId, user.id), isNull(invitations.acceptedAt)));
       return user.id;
     });
   }
@@ -143,7 +153,7 @@ export class InvitationService {
     return createHash("sha256").update(token).digest("hex");
   }
 
-  /** Loads an unused, unexpired invitation together with its user. */
+  /** Loads an unused, unexpired link with its user. A reset link must not reopen a deactivated account. */
   private async requireOpen(db: Database, token: string) {
     const [row] = await db
       .select({ invitation: invitations, user: users })
@@ -154,6 +164,7 @@ export class InvitationService {
           eq(invitations.tokenHash, InvitationService.hash(token)),
           isNull(invitations.acceptedAt),
           gt(invitations.expiresAt, new Date()),
+          or(eq(invitations.purpose, "invitation"), eq(users.active, true)),
         ),
       )
       .limit(1);

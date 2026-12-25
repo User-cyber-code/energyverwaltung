@@ -14,16 +14,18 @@ import { tenants, users } from "@/server/db/schema";
 import { DEMO_USERS } from "@/server/db/seed";
 import { CUSTOMER_ROLES, type AccessMode, type CustomerRole } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
-import { LoginGuard } from "./LoginGuard";
-import { verifyPassword } from "./password";
+import { AttemptLimiter } from "./AttemptLimiter";
+import { passwordFingerprint, verifyPassword } from "./password";
 import { signSession, verifySession, type SessionPayload } from "./sessionToken";
 
 type UserRow = typeof users.$inferSelect;
 
+/** Wrong passwords per address within 15 minutes. */
+const MAX_WRONG_PASSWORDS = 8;
 const INVALID_LOGIN = "E-Mail-Adresse oder Passwort ist nicht korrekt.";
 
 export class AuthService {
-  private readonly guard = new LoginGuard();
+  private readonly loginLimiter = new AttemptLimiter(MAX_WRONG_PASSWORDS, "Zu viele falsche Anmeldungen. Bitte in 15 Minuten erneut versuchen.");
 
   constructor(
     private readonly db: Database,
@@ -38,7 +40,8 @@ export class AuthService {
     const session = verifySession(token, this.config.sessionSecret);
     if (session) {
       const user = await this.findUser(session.uid);
-      if (user?.active) return this.toPrincipal(user, session.tid, session.role, session.view);
+      // A session opened with an older password is no longer valid.
+      if (user?.active && session.pwd === passwordFingerprint(user.passwordHash)) return this.toPrincipal(user, session.tid, session.role, session.view);
     }
     if (this.config.demoMode) {
       const demoUser = await this.findUserByEmail(DEMO_USERS.customer.email);
@@ -54,13 +57,13 @@ export class AuthService {
 
   /** Checks password, account and login limit; `allowed` can exclude account types. */
   private async signIn(email: string, password: string, allowed: (user: UserRow) => boolean): Promise<string> {
-    this.guard.check(email);
+    this.loginLimiter.ensureNotBlocked(email);
     const user = await this.findUserByEmail(email);
     if (!user || !allowed(user) || !user.active || !(await verifyPassword(password, user.passwordHash))) {
-      this.guard.failed(email);
+      this.loginLimiter.countAttempt(email);
       throw new UnauthorizedError(INVALID_LOGIN);
     }
-    this.guard.succeeded(email);
+    this.loginLimiter.clearAttempts(email);
     return this.issueToken(user, await this.tenantFor(user));
   }
 
@@ -114,7 +117,7 @@ export class AuthService {
       : this.issueToken(user, tenantId, mode === "customer" ? role : undefined, mode);
   }
 
-  /** Signs a user in right after they accepted an invitation. */
+  /** Signs a user in right after they chose their password with a one-time link. */
   async sessionForUser(userId: number): Promise<string> {
     const user = await this.findUser(userId);
     if (!user?.active) throw new UnauthorizedError(INVALID_LOGIN);
@@ -131,7 +134,7 @@ export class AuthService {
 
   /** Creates the signed session token for a user. */
   private issueToken(user: UserRow, tenantId: number, role?: CustomerRole, view?: SessionPayload["view"]): string {
-    return signSession({ uid: user.id, tid: tenantId, ...(role ? { role } : {}), ...(view ? { view } : {}) }, this.config.sessionSecret);
+    return signSession({ uid: user.id, tid: tenantId, pwd: passwordFingerprint(user.passwordHash), ...(role ? { role } : {}), ...(view ? { view } : {}) }, this.config.sessionSecret);
   }
 
   /**

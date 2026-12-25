@@ -347,6 +347,8 @@ describe("AiDocumentService", () => {
     await app.services.ai.importInvoice(customer, analysis);
     const data = await snapshot();
     expect(data.entities.at(-1)).toMatchObject({ code: "GE-004", name: "Nordstern Hotelbetrieb GmbH", sites: ["Hotel Nordstern Kassel"] });
+    // The date printed on the bill counts, not the day of the upload.
+    expect(data.invoices.some((i) => i.date === analysis.data.invoiceDate)).toBe(true);
     expect(data.contracts.find((c) => c.meter === "DE000994410287")).toMatchObject({ status: "Klärfall", number: `KI-${year}-1509` });
     expect(data.locations.find((l) => l.name === "Hotel Nordstern Kassel")).toMatchObject({ costCenter: "KI-NEU", meters: 1 });
     expect(data.invoices.at(-1)).toMatchObject({ state: "In Prüfung", amount: "42.118,35 €" });

@@ -4,7 +4,7 @@
  * Every mutation endpoint returns this snapshot, so the UI always shows
  * exactly what is stored in the database.
  */
-import { and, asc, count, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { formatDate, formatEuroCents } from "@/server/core/format";
 import { NotFoundError } from "@/server/core/errors";
 import { toSessionDTO, type Principal } from "@/server/core/principal";
@@ -25,6 +25,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { dashboardFigures, locationFigures, todayInGermany } from "@/server/portfolio/PortfolioFigures";
+import { CONTRACT_DOCUMENT_KINDS } from "@/server/storage/storeFile";
 import type { ContactDTO, CustomerSummaryDTO, PortalSnapshot } from "@/shared/domain";
 import { DEFAULT_PLAN_ID, PLAN_CATALOG } from "@/shared/plans";
 import {
@@ -93,9 +94,9 @@ export class PortalQueryService {
           .orderBy(asc(meterReadings.readOn), asc(meterReadings.id)),
         this.quota.list(principal),
         this.db
-          .select({ id: storedFiles.id, contractId: sql<number>`${storedFiles.contractId}`, fileName: storedFiles.fileName })
+          .select({ id: storedFiles.id, contractId: sql<number>`${storedFiles.contractId}`, fileName: storedFiles.fileName, note: storedFiles.note })
           .from(storedFiles)
-          .where(and(eq(storedFiles.tenantId, tenantId), eq(storedFiles.kind, "evidence"), isNotNull(storedFiles.contractId)))
+          .where(and(eq(storedFiles.tenantId, tenantId), inArray(storedFiles.kind, CONTRACT_DOCUMENT_KINDS), isNotNull(storedFiles.contractId)))
           .orderBy(asc(storedFiles.id)),
         this.db
           .select({

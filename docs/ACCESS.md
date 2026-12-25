@@ -75,11 +75,11 @@ Recommendation: the invite link is implemented and enough for now. Once enterpri
 2. **Store documents for real:** PDFs/logos in S3/R2 (EU region), with only the reference in the database. Today bills and photos are stored compressed in the database (`stored_files`), the logo as a data URL.
 3. **"An Team-Support"** (Rechnungen): enter the real address in `shared/support.ts`; until then nothing is sent (attachment still to do).
 4. ~~Tenant picker for LORE staff~~ – done: customer overview ("Kunden") plus a switcher in the sidebar.
-5. **Letter import as a real change request** with the recognised prices (today: audit entry only, as in the demo).
+5. ~~Letter import~~ – done: checked values go straight into the contract, the original is stored with it.
 6. **Enforce view rights for employees** (`dashboard`, `invoicesView` … currently stored, but only edit/upload rights are enforced).
 7. **Dashboard figures from the data** (chart, deadlines and fixed costs are static texts, as in the demo).
 8. **Numeric columns** for prices/consumption (today text, because the UI allows "Offen").
 9. **Postgres row-level security** as a second safety net for multi-tenancy, plus rate limiting on `/api/session/*`.
-10. **Password reset** ("Passwort vergessen") – reuses `InvitationService` (same token table).
+10. ~~Password reset~~ – done: `PasswordResetService`, same one-time links as invitations.
 11. **Push notifications** in the app for contract deadlines (also strengthens the App Store review).
 12. **"Konto löschen"** in Settings – required by Apple for apps with accounts.

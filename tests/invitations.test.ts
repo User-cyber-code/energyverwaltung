@@ -54,6 +54,7 @@ describe("customer invitations (LORE onboarding)", () => {
   it("describes the link, then lets the admin choose a password and sign in to their own tenant", async () => {
     const token = tokenFromMail(app.mailer.sent.at(-1)!.text);
     expect(await app.services.invitations.describe(token)).toEqual({
+      purpose: "invitation",
       firstName: "Jana",
       email: NEW_CUSTOMER.email,
       company: NEW_CUSTOMER.company,

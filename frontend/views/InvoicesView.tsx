@@ -2,20 +2,19 @@
 import { Download, FileText, Pencil, Send, Sparkles, Trash2, Upload } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { needsCheck, READING_KIND_LABELS, type ContractDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
+import { ALL_YEARS, filterInvoicesByYear, listInvoiceYears } from "@/shared/invoiceYears";
 import { TEAM_SUPPORT } from "@/shared/support";
 import { BillFiles } from "../components/BillFiles";
-import { showMessage } from "../components/Messages";
 import { PageHead } from "../components/PageHead";
 
 /** Document list with AI upload; every document can be opened, sent to the support and deleted. */
 export function InvoicesView({
-  rows,
+  invoices,
   year,
   setYear,
   onEdit,
   isService,
   canUpload,
-  demoMode,
   contracts,
   readings,
   canCheckReadings,
@@ -24,15 +23,14 @@ export function InvoicesView({
   onSend,
   onDelete,
 }: {
-  rows: InvoiceDTO[];
+  invoices: InvoiceDTO[];
+  /** "2026" or ALL_YEARS. */
   year: string;
   setYear: (year: string) => void;
   /** null = upload a new document. */
   onEdit: (invoice: InvoiceDTO | null) => void;
   isService: boolean;
   canUpload: boolean;
-  /** The collective download exists only as a demo so far. */
-  demoMode: boolean;
   contracts: ContractDTO[];
   readings: MeterReadingDTO[];
   canCheckReadings: boolean;
@@ -41,6 +39,7 @@ export function InvoicesView({
   onSend: (invoice: InvoiceDTO) => void;
   onDelete: (invoice: InvoiceDTO) => void;
 }) {
+  const rows = filterInvoicesByYear(invoices, year);
   return (
     <>
       <PageHead
@@ -50,19 +49,18 @@ export function InvoicesView({
         action={
           <div className="download-group">
             <Select value={year} onValueChange={setYear}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Jahr">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="2024">2024</SelectItem>
-                <SelectItem value="2025">2025</SelectItem>
-                <SelectItem value="2026">2026</SelectItem>
+                <SelectItem value={ALL_YEARS}>Alle Jahre</SelectItem>
+                {listInvoiceYears(invoices).map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
-            {demoMode && (
-              <button className="primary" onClick={() => showMessage(`Jahresabrechnungen ${year} werden als ZIP vorbereitet.`, { title: "Demo", tone: "info" })}>
-                <Download size={17} /> Alle Jahresabrechnungen
-              </button>
+            {rows.some((invoice) => invoice.files.length > 0) && (
+              <a className="primary" href={`/api/invoices/archive?year=${year}`} download>
+                <Download size={17} /> {year === ALL_YEARS ? "Alle Rechnungen" : `Rechnungen ${year}`} (ZIP)
+              </a>
             )}
             {canUpload && (
               <button className="secondary-action ai-upload-button" onClick={onAiUpload}>
@@ -87,7 +85,7 @@ export function InvoicesView({
             <FileText />
             <span>
               <strong>{rows.length} Dokumente</strong>
-              <small>für das Jahr {year}</small>
+              <small>{year === ALL_YEARS ? "aus allen Jahren" : `mit Dokumentdatum ${year}`}</small>
             </span>
           </div>
         </div>

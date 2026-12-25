@@ -32,6 +32,7 @@ import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { contracts, invoices, meterReadings, storedFiles } from "@/server/db/schema";
 import {
+  billDateOrToday,
   actualValueOn,
   consumptionBetween,
   findMeter,
@@ -40,8 +41,8 @@ import {
   previousReading,
 } from "@/server/portfolio/MeterReadings";
 import { todayInGermany } from "@/server/portfolio/PortfolioFigures";
-import { FileCompressor, type CompressedFile } from "@/server/storage/FileCompressor";
-import { storeFile } from "@/server/storage/storeFile";
+import type { CompressedFile, FileCompressor } from "@/server/storage/FileCompressor";
+import { storeFile, unpackFile, type FileDownload } from "@/server/storage/storeFile";
 import {
   isEstimate,
   needsCheck,
@@ -98,9 +99,6 @@ type NewReading = {
   usedForBilling: boolean | null;
   fileId: number | null;
 };
-
-/** A downloaded file, unpacked again. */
-export type FileDownload = { fileName: string; mediaType: string; bytes: Uint8Array };
 
 /** Differences below 1 kWh are rounding, not a wrong bill. */
 const MIN_CORRECTION = 1;
@@ -265,14 +263,14 @@ export class MeterReadingService {
           tenantId: principal.tenantId,
           file: pages[0].name,
           site: contract.site,
-          date: germanFromIso(MeterReadingService.today()),
+          date: billDateOrToday(extracted.invoiceDate),
           amount: extracted.amount || "0,00 €",
           state: caps.isService && !extracted.readings.some((r) => r.usedForBilling && needsCheck(r.kind)) ? "Geprüft" : "In Prüfung",
           contractId: contract.id,
         })
         .returning({ id: invoices.id });
       const fileIds: number[] = [];
-      for (const file of compressed) fileIds.push(await storeFile(db, principal, contract.id, "bill", file, invoice.id));
+      for (const file of compressed) fileIds.push(await storeFile(db, principal, contract.id, "bill", file, { invoiceId: invoice.id }));
 
       // The customer's own photos are the proof of the real values.
       const photos = (await this.readingsOf(db, contract.id)).filter((r) => r.source === "foto");
@@ -375,11 +373,7 @@ export class MeterReadingService {
       .from(storedFiles)
       .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId)));
     if (!row) throw new NotFoundError("Datei nicht gefunden.");
-    return {
-      fileName: row.fileName,
-      mediaType: row.mediaType,
-      bytes: FileCompressor.restore(row.encoding as "identity" | "br", row.data),
-    };
+    return unpackFile(row);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────

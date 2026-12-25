@@ -6,13 +6,14 @@
  * themselves as long as their package has room; beyond the package a new
  * meter becomes a request LORE must approve.
  */
-import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ConflictError, ensureAllowed, NotFoundError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { contracts, locations, storedFiles } from "@/server/db/schema";
+import { CONTRACT_DOCUMENT_KINDS } from "@/server/storage/storeFile";
 import { DENIED } from "@/shared/permissions";
 import { AuditLog } from "./AuditLog";
 import type { ChangeRequestService } from "./ChangeRequestService";
@@ -44,7 +45,7 @@ export class ContractService {
     ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      await this.requireOwned(db, principal, id);
+      await ContractService.requireOwned(db, principal, id);
       await ContractService.assertMeterFree(db, principal.tenantId, input.meter, id);
       await db.update(contracts).set(input).where(eq(contracts.id, id));
       await AuditLog.record(db, principal, "Vertrag geändert", input.number);
@@ -56,21 +57,21 @@ export class ContractService {
     ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      const contract = await this.requireOwned(db, principal, id);
+      const contract = await ContractService.requireOwned(db, principal, id);
       await db.delete(storedFiles).where(and(eq(storedFiles.contractId, id), isNull(storedFiles.invoiceId)));
       await db.delete(contracts).where(eq(contracts.id, id));
       await AuditLog.record(db, principal, "Vertrag gelöscht", `${contract.number} · ${contract.meter} · ${contract.site}`);
     });
   }
 
-  /** Deletes a document that was attached to a contract. */
+  /** Deletes a document or supplier letter stored with a contract. */
   async removeDocument(principal: Principal, fileId: number): Promise<void> {
     ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const [file] = await db
         .delete(storedFiles)
-        .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId), eq(storedFiles.kind, "evidence")))
+        .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId), inArray(storedFiles.kind, CONTRACT_DOCUMENT_KINDS)))
         .returning({ fileName: storedFiles.fileName });
       if (!file) throw new NotFoundError("Datei nicht gefunden.");
       await AuditLog.record(db, principal, "Dokument gelöscht", file.fileName);
@@ -200,7 +201,7 @@ export class ContractService {
   }
 
   /** Loads a contract of the principal's tenant or throws NotFoundError. */
-  private async requireOwned(db: Database, principal: Principal, id: number) {
+  static async requireOwned(db: Database, principal: Principal, id: number) {
     const [contract] = await db
       .select()
       .from(contracts)

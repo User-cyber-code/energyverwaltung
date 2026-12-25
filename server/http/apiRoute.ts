@@ -25,8 +25,8 @@ export type PublicRouteContext = {
 /** Context of an authenticated route. */
 export type RouteContext = PublicRouteContext & { principal: Principal };
 
-/** A file answered instead of JSON (photo or bill download). */
-export type FileBody = { fileName: string; mediaType: string; bytes: Uint8Array };
+/** A file answered instead of JSON; `attachment` = the browser saves it instead of opening it. */
+export type FileBody = { fileName: string; mediaType: string; bytes: Uint8Array | ReadableStream<Uint8Array>; attachment?: boolean };
 
 /** What a handler may return: data for the JSON body (or a file) and optionally a new session. */
 export type RouteResult = { body: unknown; sessionToken?: string | null; file?: FileBody };
@@ -93,12 +93,12 @@ export function idParam(params: Record<string, string>): number {
   return id;
 }
 
-/** Sends a stored file inline (opens in the browser); never cached, so a deleted file is gone at once. */
+/** Sends a file; never cached, so a deleted file is gone at once. */
 function fileResponse(file: FileBody): NextResponse {
-  return new NextResponse(Buffer.from(file.bytes), {
+  return new NextResponse(file.bytes instanceof Uint8Array ? Buffer.from(file.bytes) : file.bytes, {
     headers: {
       "Content-Type": file.mediaType,
-      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+      "Content-Disposition": `${file.attachment ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

@@ -8,6 +8,8 @@
  *  - Did the supplier bill an estimate although we have a real value?
  */
 
+import { formatDate } from "@/server/core/format";
+
 /** A reading reduced to what the calculations need. */
 export type ReadingPoint = { readOn: string /* YYYY-MM-DD */; value: number };
 
@@ -62,6 +64,12 @@ export function findMeter<T extends MeterCandidate>(numbers: string[], candidate
 export function isoFromGerman(value: string): string | null {
   const match = value.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   return match ? `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}` : null;
+}
+
+/** Date stored with a bill: the one printed on it, otherwise the day of the upload. */
+export function billDateOrToday(printedDate: string): string {
+  const iso = isoFromGerman(printedDate);
+  return iso ? germanFromIso(iso) : formatDate(new Date());
 }
 
 /** "2026-10-21" → "21.10.2026". */

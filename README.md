@@ -33,7 +33,7 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 148 tests (permissions, login, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | 164 tests (permissions, login, password reset, supplier letters, bill downloads, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
@@ -77,13 +77,21 @@ The browser never sees a key. The AI call runs only on the server ([`server/ai/C
 
 Code: [`server/services/MeterReadingService.ts`](server/services/MeterReadingService.ts), rules in [`server/portfolio/MeterReadings.ts`](server/portfolio/MeterReadings.ts), tests in [`tests/meterReadings.test.ts`](tests/meterReadings.test.ts) and [`tests/compression.test.ts`](tests/compression.test.ts).
 
+## Supplier letters, downloads, forgotten passwords
+
+- **Supplier letters** (KI-Center → "Schreiben analysieren"): the AI recognises the type (price change, cancellation, confirmation, meter swap), the portal suggests the contract and the new values. After the user has checked them, they are written into the contract at once and the original is stored with it; the note at the file keeps old → new values and the effective date. Rules: [`shared/letterChanges.ts`](shared/letterChanges.ts).
+- **Bill downloads** (Rechnungen): every bill as one PDF (photographed pages are put together), or all bills of a year as ZIP. The year comes from the date printed on the bill.
+- **"Passwort vergessen"** (login page): e-mails a one-time link, valid for 24 hours. This needs SMTP or Resend. Without it, LORE creates the link in the customer overview and passes it on. A new password signs out all other devices.
+
+![Letter check](docs/screenshots/86-schreiben-pruefen.png)
+
 Plan prices are hidden in the portal for now; switch `SHOW_PLAN_PRICES` in [`shared/plans.ts`](shared/plans.ts) to show them again.
 
 ## Folder structure
 
 ```
 app/                 Next.js: page.tsx (portal), login/, invite/[token]/, app/ (download page),
-                     .well-known/ (app links), api/** (25 thin route handlers)
+                     .well-known/ (app links), api/** (thin route handlers), forgot-password/
 frontend/            UI only: PortalApp, views/, dialogs/, layout/, components/, api/portalApi.ts,
                      pwa/ (install prompt), standalone/ (download + invitation pages)
 mobile/              Flutter app for Android and iPhone – see mobile/README.md
@@ -94,7 +102,7 @@ server/
   db/                schema.ts (tables), client.ts (connection), seed.ts, migrations/, scripts/
   auth/              AuthService (login, session), sessionToken (HMAC cookie), password (scrypt)
   services/          one service per domain: Contract, Location, Invoice, ChangeRequest,
-                     Company, Employee, Invitation, AiDocument, MeterReading, PortalQuery, Demo + AuditLog + inputs (zod)
+                     Company, Employee, Invitation, PasswordReset, AiDocument, MeterReading, PortalQuery, Demo + AuditLog + inputs (zod)
   ai/                DocumentAnalyzer interface, Claude and Gemini implementations, demo implementation
   billing/           PlanLimits (enforces meters/users per plan; the plans themselves are in shared/plans.ts)
   portfolio/         PortfolioFigures: dashboard numbers, chart, deadlines, location figures – calculated from the contracts

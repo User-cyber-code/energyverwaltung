@@ -2,6 +2,7 @@
  * Typed HTTP client for the portal API. Components never call `fetch`
  * directly; they use these functions, so every endpoint is listed once.
  */
+import type { LetterChanges } from "@/shared/letterChanges";
 import type {
   AccessMode,
   BillReadingOutcome,
@@ -10,11 +11,11 @@ import type {
   EmployeeRights,
   ExtractedInvoice,
   ExtractedLetter,
+  LetterType,
   InvoiceDTO,
   InvoiceScenario,
   LocationFieldsDTO,
   PhotoReadingOutcome,
-
   ReadingKind,
   PortalSnapshot,
   ReadingFigures,
@@ -109,6 +110,9 @@ function readingForm(files: File[], fields: ReadingUploadOptions): FormData {
 /** A reviewed bill; contractId only if the user chose another contract than suggested. */
 export type InvoiceUpload = { fileName: string; data: ExtractedInvoice; file: File | null; contractId?: number };
 
+/** A reviewed supplier letter; empty changes = the contract keeps its value. */
+export type LetterUpload = { type: LetterType; effectiveFrom: string; contractId: number; changes: LetterChanges; file: File | null };
+
 export const portalApi = {
   /** Loads the full portal state. */
   load: () => request<SnapshotResponse>("GET", "/api/portal"),
@@ -130,6 +134,10 @@ export const portalApi = {
     request<{ ok: true }>("POST", "/api/setup", data),
   /** E-mail/password login of the /login page. */
   login: (email: string, password: string) => request<{ ok: true }>("POST", "/api/session/login", { email, password }),
+  /** "Passwort vergessen": e-mails a link; the answer is the same for unknown addresses. */
+  requestPasswordReset: (email: string) => request<{ ok: true }>("POST", "/api/password-reset", { email }),
+  /** LORE: password link for the admin of the open customer; `link` only while no e-mail can be sent. */
+  createCustomerPasswordLink: () => request<{ name: string; email: string; link?: string }>("POST", "/api/password-reset/customer-link"),
   logout: () => request<{ ok: true }>("POST", "/api/session/logout"),
   resetDemo: () => request<SnapshotResponse>("POST", "/api/demo/reset"),
 
@@ -169,7 +177,7 @@ export const portalApi = {
   /** LORE: invites a new customer company; the admin receives the e-mail. */
   inviteCustomer: (data: { company: string; firstName: string; lastName: string; email: string }) =>
     request<InvitationResponse>("POST", "/api/invitations/customers", data),
-  /** Invited person sets the password; afterwards the session cookie is set. */
+  /** The person behind a one-time link sets the password; afterwards the session cookie is set. */
   acceptInvitation: (token: string, password: string) =>
     request<{ ok: true }>("POST", `/api/invitations/${encodeURIComponent(token)}/accept`, { password }),
 
@@ -183,8 +191,7 @@ export const portalApi = {
     request<SnapshotResponse>("POST", "/api/ai/invoices/import", withFile({ fileName: upload.fileName, data: upload.data, contractId: upload.contractId }, upload.file)),
   analyzeLetter: (file: File | null, type: string) =>
     request<{ fileName: string; result: ExtractedLetter }>("POST", "/api/ai/letters/analyze", uploadForm(file, { type })),
-  importLetter: (type: string, site: string, summary: string) =>
-    request<SnapshotResponse>("POST", "/api/ai/letters/import", { type, site, summary }),
+  importLetter: ({ file, ...data }: LetterUpload) => request<SnapshotResponse>("POST", "/api/ai/letters/import", withFile(data, file)),
 
   // ── Meter readings ──
   /** Meter photo → AI reads it, stores photo + reading with the matching meter. */

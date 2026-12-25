@@ -2,7 +2,7 @@
  * LORE start page: all paying customers at a glance. Opening a customer
  * switches the whole portal (dashboard, contracts, …) to that customer.
  */
-import { Building2, ChevronRight, ClipboardList, Send, UserRound, Users, WalletCards, Zap } from "lucide-react";
+import { Building2, ChevronRight, ClipboardList, KeyRound, Send, UserRound, Users, WalletCards, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CustomerSummaryDTO } from "@/shared/domain";
 import { SHOW_PLAN_PRICES } from "@/shared/plans";
@@ -21,6 +21,7 @@ export function CustomersView({
   activeCustomer,
   onOpenCustomer,
   onInviteCustomer,
+  onCreatePasswordLink,
   quotaRequests,
 }: {
   customers: CustomerSummaryDTO[];
@@ -28,6 +29,8 @@ export function CustomersView({
   activeCustomer: string;
   onOpenCustomer: (customer: CustomerSummaryDTO) => void;
   onInviteCustomer: () => void;
+  /** Creates a password link for the admin of the open customer. */
+  onCreatePasswordLink: () => void;
   /** Open requests for extra meters (rendered above the customer table). */
   quotaRequests: ReactNode;
 }) {
@@ -64,6 +67,7 @@ export function CustomersView({
             <span>KUNDEN</span>
             <h2>Ihre Kunden</h2>
           </div>
+          {customers.length > 0 && <button onClick={onCreatePasswordLink}><KeyRound size={15} /> Passwort-Link für {activeCustomer}</button>}
         </div>
         <div className="location-table">
           <div className="location-row head">

@@ -9,8 +9,9 @@
  *   5. LORE sees the customer with its usage and can open its area.
  *   6. Only LORE can look at the portal in the customer view.
  */
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { hashPassword } from "@/server/auth/password";
+import { hashPassword, passwordFingerprint } from "@/server/auth/password";
 import { signSession } from "@/server/auth/sessionToken";
 import { actorLabel, capabilities } from "@/server/core/principal";
 import { tenants, users } from "@/server/db/schema";
@@ -148,7 +149,8 @@ describe("SaaS onboarding from an empty platform", () => {
     expect((await expectError(auth.switchView(lore, "admin", undefined, 9999))).status).toBe(404);
     expect((await expectError(auth.switchView(customer, "admin", undefined, 9999))).status).toBe(403);
     // Even a session that asks for a view cannot change a customer's own role.
-    const forged = signSession({ uid: customer.userId, tid: customer.tenantId, view: "customer", role: "Leser" }, TEST_CONFIG.sessionSecret);
+    const [{ passwordHash }] = await app.db.select().from(users).where(eq(users.id, customer.userId));
+    const forged = signSession({ uid: customer.userId, pwd: passwordFingerprint(passwordHash), tid: customer.tenantId, view: "customer", role: "Leser" }, TEST_CONFIG.sessionSecret);
     expect((await auth.resolvePrincipal(forged)).accessMode).toBe("admin");
   });
 });

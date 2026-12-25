@@ -126,15 +126,20 @@ export const users = pgTable(
   (t) => [uniqueIndex("users_email_unique").on(t.email)],
 ).enableRLS();
 
+/** What a one-time link is for. */
+export type LinkPurpose = "invitation" | "password_reset";
+
 /**
- * One-time invitation links. The e-mail contains the random token, the
- * database only its SHA-256 hash, so a database leak cannot be used to log in.
+ * One-time links to choose a password (invitation or "Passwort vergessen").
+ * The e-mail contains the random token, the database only its SHA-256 hash,
+ * so a database leak cannot be used to log in.
  */
 export const invitations = pgTable("invitations", {
   id: serial("id").primaryKey(),
   userId: integer("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose").$type<LinkPurpose>().notNull().default("invitation"),
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
@@ -246,8 +251,10 @@ export const storedFiles = pgTable(
     contractId: integer("contract_id").references(() => contracts.id, { onDelete: "set null" }),
     /** The bill this file (or page) belongs to; deleted together with it. */
     invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
-    /** "meter_photo", "bill" or "evidence" (see server/storage/storeFile.ts). */
+    /** "meter_photo", "bill", "evidence" or "letter" (see server/storage/storeFile.ts). */
     kind: text("kind").notNull(),
+    /** Shown next to the file; for a letter: its type and the values it changed. */
+    note: text("note").notNull().default(""),
     fileName: text("file_name").notNull(),
     /** Media type after unpacking, e.g. "image/webp". */
     mediaType: text("media_type").notNull(),

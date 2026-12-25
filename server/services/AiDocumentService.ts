@@ -11,21 +11,22 @@
  * - Estimated or unclear readings keep the bill "In Prüfung" until the admin or LORE has checked them.
  * - A plain meter photo is stored as photo reading, not as a bill.
  * - The document is compressed and stored with that contract; everything is audited.
+ * - A supplier letter writes its reviewed values into the contract and stays there as a document.
  */
 import { and, eq } from "drizzle-orm";
 import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { DEMO_FILE_NAMES } from "@/server/ai/DemoDocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
-import { formatDate } from "@/server/core/format";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { contracts, invoices, legalEntities, locations, tenants } from "@/server/db/schema";
-import { isoFromGerman } from "@/server/portfolio/MeterReadings";
+import { billDateOrToday, isoFromGerman } from "@/server/portfolio/MeterReadings";
 import type { FileCompressor } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
 import { contractOfBill, entityOfBill } from "@/shared/billMatch";
 import { needsCheck, type ExtractedInvoice, type ExtractedLetter, type InvoiceScenario, type LetterType } from "@/shared/domain";
+import { LETTER_FIELDS } from "@/shared/letterChanges";
 import { parseReadingWithUnit } from "@/shared/numbers";
 import { DENIED } from "@/shared/permissions";
 import { addressKey } from "@/shared/text";
@@ -95,14 +96,14 @@ export class AiDocumentService {
                 tenantId,
                 file: fileName,
                 site: data.site,
-                date: formatDate(new Date()),
+                date: billDateOrToday(data.invoiceDate),
                 amount: data.amount,
                 state: caps.isService && !(reading && needsCheck(data.readingKind)) ? "Geprüft" : "In Prüfung",
                 contractId,
               })
               .returning({ id: invoices.id })
           )[0];
-      const fileId = compressed && (await storeFile(db, principal, contractId, isPhoto ? "meter_photo" : "bill", compressed, invoice?.id));
+      const fileId = compressed && (await storeFile(db, principal, contractId, isPhoto ? "meter_photo" : "bill", compressed, { invoiceId: invoice?.id }));
       if (reading) {
         await MeterReadingService.saveReading(db, principal, {
           ...reading,
@@ -148,10 +149,36 @@ export class AiDocumentService {
     });
   }
 
-  /** Stores the outcome of a recognised supplier letter in the history. */
-  async importLetter(principal: Principal, input: LetterImportInput): Promise<void> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
-    await AuditLog.record(this.db, principal, `${input.type} durch KI erkannt`, `${input.site} · ${input.summary}`, { viaAi: true });
+  /**
+   * Writes the reviewed values of a supplier letter into the contract and
+   * stores the original with it. The note at the file keeps the old values.
+   * Without the right to edit contracts only the letter itself can be stored.
+   */
+  async importLetter(principal: Principal, input: LetterImportInput, file: UploadedDocument | null = null): Promise<void> {
+    const caps = capabilities(principal);
+    ensureAllowed(caps.canUpload, DENIED.noUpload);
+    const compressed = file && (await this.compressor.compress(file));
+
+    await this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const contract = await ContractService.requireOwned(db, principal, input.contractId);
+      const changed = LETTER_FIELDS.filter(({ key }) => input.changes[key] && input.changes[key] !== contract[key]);
+      if (changed.length) {
+        ensureAllowed(caps.canDirectEdit, DENIED.readOnly);
+        if (input.changes.meter) await ContractService.assertMeterFree(db, principal.tenantId, input.changes.meter, contract.id);
+        await db
+          .update(contracts)
+          .set(Object.fromEntries(changed.map(({ key }) => [key, input.changes[key]])))
+          .where(eq(contracts.id, contract.id));
+      }
+      const note = [
+        input.type,
+        ...(input.effectiveFrom ? [`gültig ab ${input.effectiveFrom}`] : []),
+        ...changed.map(({ key, label }) => `${label}: ${contract[key] || "leer"} → ${input.changes[key]}`),
+      ].join(" · ");
+      if (compressed) await storeFile(db, principal, contract.id, "letter", compressed, { note });
+      await AuditLog.record(db, principal, changed.length ? "Schreiben in Vertrag übernommen" : "Schreiben beim Vertrag gespeichert", `${contract.number} · ${contract.site} · ${note}`, { viaAi: true });
+    });
   }
 
   /** Name of the building when the bill does not give one: the location at this address, else the address itself. */

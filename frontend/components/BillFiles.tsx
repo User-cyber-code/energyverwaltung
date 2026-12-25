@@ -1,5 +1,5 @@
-/** Links to the stored pages of a bill, with the space they take. */
-import { FileText } from "lucide-react";
+/** Links to the stored pages of a bill and to its PDF, with the space they take. */
+import { Download, FileText } from "lucide-react";
 import type { InvoiceDTO } from "@/shared/domain";
 import { formatSize } from "@/shared/numbers";
 
@@ -14,6 +14,7 @@ export function BillFiles({ invoice }: { invoice: InvoiceDTO }) {
           <FileText size={14} /> {files.length === 1 ? "Öffnen" : `Seite ${index + 1}`}
         </a>
       ))}
+      <a href={`/api/invoices/${invoice.id}/pdf`} download><Download size={14} /> PDF</a>
       <small>{formatSize(sum("originalBytes"))} → {formatSize(sum("storedBytes"))}</small>
     </span>
   );

@@ -24,7 +24,10 @@ const readingKind = (which: string, extra = "") =>
       "unbekannt = nur wenn das Dokument dazu wirklich nichts sagt",
   );
 
+const invoiceDate = z.string().describe("Rechnungsdatum (Datum des Schreibens) TT.MM.JJJJ, leer wenn nicht angegeben");
+
 const InvoiceSchema = z.object({
+  invoiceDate,
   companyName: z.string().describe("Rechnungsempfänger (Kunde: Person oder Gesellschaft aus dem Adressfeld). NIE der Energieversorger bzw. Rechnungssteller; leer, wenn kein Kunde genannt ist"),
   email: z.string().describe("E-Mail-Adresse des Rechnungsempfängers (Kunde). NIE die Adresse des Versorgers oder seines Kundenservice; im Zweifel leer"),
   site: z.string().describe("Objekt- bzw. Standortbezeichnung"),
@@ -48,15 +51,21 @@ const InvoiceSchema = z.object({
 const LetterSchema = z.object({
   type: z.enum(LETTER_TYPES),
   confidence: z.number().describe("Sicherheit der Erkennung in Prozent (0–100)"),
-  company: z.string(),
+  company: z.string().describe("Empfänger des Schreibens (Kunde), NIE der Versorger; leer, wenn nicht genannt"),
   site: z.string().describe("Objekt / Standort"),
-  meter: z.string().describe("Zählernummer"),
+  address: z.string().describe("Lieferadresse bzw. Verbrauchsstelle (Straße Hausnummer, Ort). NIE die Adresse des Versorgers"),
+  meter: z.string().describe("Zählernummer; bei einem Zählerwechsel die ALTE"),
+  newMeter: z.string().describe("Nur bei Zählerwechsel: die NEUE Zählernummer, sonst leer"),
+  malo: z.string().describe("Marktlokations-ID (MaLo), leer wenn nicht angegeben"),
+  energy: z.string().describe('"Strom", "Gas", "Wärmepumpe" oder "Allgemeinstrom"; leer, wenn nicht erkennbar'),
   provider: z.string().describe("Versorger"),
   effectiveFrom: z.string().describe("Wirksamkeitsdatum TT.MM.JJJJ, leer wenn nicht zutreffend"),
-  newWorkPrice: z.string().describe('Neuer Arbeitspreis, z. B. "29,84 ct/kWh", leer wenn nicht zutreffend'),
-  newBasePrice: z.string().describe('Neuer Grundpreis, z. B. "17,90 € / Monat", leer wenn nicht zutreffend'),
-  action: z.string().describe('Vorgeschlagene Aktion, z. B. "Änderungsantrag vorbereitet"'),
-  summary: z.string().describe("Ein Satz Zusammenfassung für die Änderungshistorie"),
+  newWorkPrice: z.string().describe('Neuer Arbeitspreis brutto, z. B. "29,84 ct/kWh". NIE der bisherige; leer wenn nicht zutreffend'),
+  newBasePrice: z.string().describe('Neuer Grundpreis brutto mit Zeitraum, z. B. "17,90 € / Monat" oder "214,80 € / Jahr". NIE der bisherige; leer wenn nicht zutreffend'),
+  newInstalment: z.string().describe('Neuer Abschlag mit Zeitraum, z. B. "142,00 € / Monat", leer wenn nicht genannt'),
+  contractStart: z.string().describe("Vertrags- bzw. Lieferbeginn TT.MM.JJJJ, leer wenn nicht genannt"),
+  contractEnd: z.string().describe("Vertrags- bzw. Lieferende TT.MM.JJJJ, leer wenn nicht genannt"),
+  noticeDate: z.string().describe("Letzter Tag für die ordentliche Kündigung, TT.MM.JJJJ. NIE die Frist eines Sonderkündigungsrechts; leer, wenn nicht genannt"),
 });
 
 const MeterPhotoSchema = z.object({
@@ -81,6 +90,7 @@ const MeterPhotoSchema = z.object({
 });
 
 const BillReadingsSchema = z.object({
+  invoiceDate,
   meterNumber: z.string().describe("Zählernummer"),
   malo: z.string().describe("Marktlokations-ID, leer wenn nicht angegeben"),
   provider: z.string().describe("Rechnungssteller / Lieferant"),

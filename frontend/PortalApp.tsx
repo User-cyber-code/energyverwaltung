@@ -14,7 +14,6 @@ import type {
   EmployeeDTO,
   CustomerRole,
   CustomerSummaryDTO,
-  ExtractedLetter,
   InvoiceDTO,
   LocationDTO,
   LocationFieldsDTO,
@@ -24,7 +23,7 @@ import type {
 } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { TEAM_SUPPORT } from "@/shared/support";
-import { portalApi, type EmployeePayload, type InvoiceUpload, type ReadingCorrectionFields } from "./api/portalApi";
+import { portalApi, type EmployeePayload, type InvoiceUpload, type LetterUpload, type ReadingCorrectionFields } from "./api/portalApi";
 import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
 import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
@@ -34,7 +33,7 @@ import { CustomerViewDialog } from "./dialogs/CustomerViewDialog";
 import { CompanyProfileDialog } from "./dialogs/CompanyProfileDialog";
 import { ContractDetailDialog } from "./dialogs/ContractDetailDialog";
 import { CustomersView } from "./views/CustomersView";
-import { InvitationSentDialog } from "./dialogs/InvitationSentDialog";
+import { AccountLinkDialog } from "./dialogs/AccountLinkDialog";
 import { InviteCustomerDialog, type InviteCustomerPayload } from "./dialogs/InviteCustomerDialog";
 import { EmployeeAccessDialog } from "./dialogs/EmployeeAccessDialog";
 import { MeterReadingDialog, type ReadingMode, type ReadingOutcome, type ReadingUploadOptions } from "./dialogs/MeterReadingDialog";
@@ -47,6 +46,7 @@ import { RecordEditorDialog, type Draft, type EditorTarget } from "./dialogs/Rec
 import { usePortal } from "./hooks/usePortal";
 import { Sidebar } from "./layout/Sidebar";
 import { Topbar } from "./layout/Topbar";
+import { ALL_YEARS } from "@/shared/invoiceYears";
 import { LOCATION_FIELDS } from "@/shared/recordFields";
 import type { View } from "./navigation";
 import { AiCenterView } from "./views/AiCenterView";
@@ -72,7 +72,8 @@ type OpenDialog =
   /** LORE: which customer should be shown in the customer/admin view? */
   | { kind: "customerView"; mode: "customer" | "admin" }
   | { kind: "inviteCustomer" }
-  | { kind: "invitationSent"; name: string; link: string }
+  /** One-time link to pass on while no e-mail can be sent. */
+  | { kind: "accountLink"; purpose: "invitation" | "password_reset"; name: string; link: string }
   /** request = correct this request instead of filing a new one. */
   | { kind: "newSupply"; presetAddress: string; request?: ChangeRequestDTO }
   | { kind: "requestQuestion"; request: ChangeRequestDTO }
@@ -124,7 +125,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   const activeView: View = view === "Kunden" && !isService ? "Dashboard" : view;
   const [query, setQuery] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [year, setYear] = useState("2026");
+  const [year, setYear] = useState(ALL_YEARS);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(NO_DIALOG);
   /** Closes whichever dialog is open. */
@@ -334,11 +335,11 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     return imported !== null;
   };
 
-  /** Stores a recognised supplier letter and shows the "Anträge" view. */
-  const importLetter = async (result: ExtractedLetter) => {
-    if (await run(() => portalApi.importLetter(result.type, result.site, result.summary))) {
+  /** Takes a reviewed supplier letter into its contract and opens that contract. */
+  const importLetter = async (letter: LetterUpload) => {
+    if (await run(() => portalApi.importLetter(letter))) {
       closeDialog();
-      setView("Anträge");
+      setSelectedId(letter.contractId);
     }
   };
 
@@ -393,7 +394,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
 
   /** After an invitation: shows the link to pass on, or confirms the sent e-mail. */
   const invitationDone = (person: { firstName: string; lastName: string; email: string }, link: string | undefined) => {
-    if (link) return setDialog({ kind: "invitationSent", name: `${person.firstName} ${person.lastName}`, link });
+    if (link) return setDialog({ kind: "accountLink", purpose: "invitation", name: `${person.firstName} ${person.lastName}`, link });
     closeDialog();
     showMessage(`${person.email} erhält einen Link, um das eigene Passwort festzulegen.`, { title: "Einladung gesendet", tone: "success" });
   };
@@ -411,6 +412,16 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   const inviteCustomer = async (customer: InviteCustomerPayload) => {
     const result = await run(() => portalApi.inviteCustomer(customer));
     if (result) invitationDone(customer, result.invitationLink);
+  };
+
+  /** LORE: password link for the admin of the open customer – by e-mail, or shown to pass on. */
+  const createCustomerPasswordLink = async () => {
+    const company = snapshot.company.name;
+    if (!(await askConfirm("Passwort-Link erstellen?", `Der Administrator von ${company} kann damit ein neues Passwort festlegen. Das bisherige gilt, bis er es ändert.`, "Erstellen"))) return;
+    const result = await run(() => portalApi.createCustomerPasswordLink());
+    if (!result) return;
+    if (result.link) return setDialog({ kind: "accountLink", purpose: "password_reset", name: result.name, link: result.link });
+    showMessage(`${result.email} erhält einen Link, um ein neues Passwort festzulegen.`, { title: "Link gesendet", tone: "success" });
   };
 
   // ── Render ─────────────────────────────────────────────────────────────
@@ -465,6 +476,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               activeCustomer={snapshot.company.name}
               onOpenCustomer={openCustomer}
               onInviteCustomer={() => setDialog({ kind: "inviteCustomer" })}
+              onCreatePasswordLink={() => void createCustomerPasswordLink()}
               quotaRequests={<QuotaRequestsPanel requests={snapshot.quotaRequests} onDecide={decideMeterRequest} />}
             />
           )}
@@ -506,13 +518,12 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           )}
           {activeView === "Rechnungen" && (
             <InvoicesView
-              rows={snapshot.invoices}
+              invoices={snapshot.invoices}
               year={year}
               setYear={setYear}
               onEdit={editInvoice}
               isService={isService}
               canUpload={canUpload}
-              demoMode={session.demoMode}
               contracts={snapshot.contracts}
               readings={snapshot.readings}
               canCheckReadings={capabilities.canCheckReadings}
@@ -656,7 +667,9 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
       {dialog.kind === "quotaRequest" && (
         <QuotaRequestDialog quota={snapshot.meterQuota} pending={pendingQuotaRequest} onRequest={requestMeters} onClose={closeDialog} />
       )}
-      {dialog.kind === "aiLetter" && <AiLetterDialog onClose={closeDialog} onComplete={importLetter} />}
+      {dialog.kind === "aiLetter" && (
+        <AiLetterDialog contracts={contracts} entities={snapshot.entities} canDirectEdit={canDirectEdit} demoMode={session.demoMode} onClose={closeDialog} onImport={importLetter} />
+      )}
       {dialog.kind === "accessPortal" && <AccessPortalDialog onClose={closeDialog} onSelect={onAccessPortalSelect} />}
       {dialog.kind === "customerView" && (
         <CustomerViewDialog
@@ -678,7 +691,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           onSave={saveEmployee}
         />
       )}
-      {dialog.kind === "invitationSent" && <InvitationSentDialog name={dialog.name} link={dialog.link} onClose={closeDialog} />}
+      {dialog.kind === "accountLink" && <AccountLinkDialog purpose={dialog.purpose} name={dialog.name} link={dialog.link} onClose={closeDialog} />}
       {dialog.kind === "inviteCustomer" && <InviteCustomerDialog onClose={closeDialog} onInvite={inviteCustomer} />}
       {dialog.kind === "company" && (
         <CompanyProfileDialog

@@ -1,18 +1,29 @@
 /**
- * Customer documents (Rechnungen & Abrechnungen): upload, review status and
- * dispatch to the LORE team support.
+ * Customer documents (Rechnungen & Abrechnungen): upload, review status,
+ * download as PDF or ZIP and dispatch to the LORE team support.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { Readable } from "node:stream";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { formatDate } from "@/server/core/format";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { changeRequests, invoices, meterReadings, storedFiles } from "@/server/db/schema";
 import type { Mailer } from "@/server/mail/Mailer";
+import { isoFromGerman } from "@/server/portfolio/MeterReadings";
+import { combineToPdf } from "@/server/storage/combineToPdf";
+import { createZip, type ZipEntry } from "@/server/storage/createZip";
+import { unpackFile, type FileDownload } from "@/server/storage/storeFile";
+import { ALL_YEARS, filterInvoicesByYear } from "@/shared/invoiceYears";
 import { DENIED } from "@/shared/permissions";
 import { TEAM_SUPPORT } from "@/shared/support";
 import { AuditLog } from "./AuditLog";
 import type { InvoiceInput } from "./inputs";
+
+type InvoiceRow = typeof invoices.$inferSelect;
+
+/** A file that is written while it is being downloaded. */
+export type StreamedDownload = { fileName: string; mediaType: string; bytes: ReadableStream<Uint8Array> };
 
 export class InvoiceService {
   constructor(
@@ -83,6 +94,68 @@ export class InvoiceService {
     });
     await AuditLog.record(this.db, principal, "Dokument an Team-Support gemeldet", `${invoice.file} · ${recipient}`);
     return recipient;
+  }
+
+  /** The bill as one PDF; photographed pages are put together. */
+  async downloadPdf(principal: Principal, id: number): Promise<FileDownload> {
+    const invoice = await this.requireOwned(this.db, principal, id);
+    const files = await this.loadFiles(id);
+    if (files.length === 0) throw new NotFoundError("Zu dieser Rechnung ist keine Datei gespeichert.");
+    const bytes = await combineToPdf(files);
+    if (!bytes) throw new ValidationError("Diese Rechnung lässt sich nicht als PDF zusammenstellen. Bitte die Seiten einzeln öffnen.");
+    return { fileName: `${InvoiceService.downloadName(invoice)}.pdf`, mediaType: "application/pdf", bytes };
+  }
+
+  /** All bills of a year (or of every year) that have a file, as ZIP with one PDF per bill. */
+  async downloadArchive(principal: Principal, year: string): Promise<StreamedDownload> {
+    const withFile = this.db.select({ id: storedFiles.invoiceId }).from(storedFiles).where(eq(storedFiles.tenantId, principal.tenantId));
+    const rows = await this.db
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.tenantId, principal.tenantId), inArray(invoices.id, withFile)))
+      .orderBy(asc(invoices.id));
+    const chosen = filterInvoicesByYear(rows, year);
+    if (chosen.length === 0) throw new NotFoundError("Für diese Auswahl ist keine Rechnung mit Datei gespeichert.");
+    return {
+      fileName: `Rechnungen_${year === ALL_YEARS ? "alle_Jahre" : year}.zip`,
+      mediaType: "application/zip",
+      bytes: Readable.toWeb(Readable.from(createZip(this.archiveEntries(chosen)))) as ReadableStream<Uint8Array>,
+    };
+  }
+
+  /** Loads one bill after the other; pages that cannot become a PDF are added as they are. */
+  private async *archiveEntries(rows: InvoiceRow[]): AsyncGenerator<ZipEntry> {
+    const used = new Set<string>();
+    /** Two bills may have the same name: the second one gets "(2)". */
+    const uniqueName = (name: string, extension: string) => {
+      let result = `${name}${extension}`;
+      for (let copy = 2; used.has(result.toLowerCase()); copy++) result = `${name} (${copy})${extension}`;
+      used.add(result.toLowerCase());
+      return result;
+    };
+    for (const invoice of rows) {
+      const name = InvoiceService.downloadName(invoice);
+      const files = await this.loadFiles(invoice.id);
+      const pdf = await combineToPdf(files);
+      if (pdf) yield { name: uniqueName(name, ".pdf"), bytes: pdf };
+      else for (const file of files) yield { name: uniqueName(name, file.fileName.match(/\.\w+$/)?.[0] ?? ""), bytes: file.bytes };
+    }
+  }
+
+  /** The stored pages of a bill in their order, unpacked. */
+  private async loadFiles(invoiceId: number): Promise<FileDownload[]> {
+    const rows = await this.db.select().from(storedFiles).where(eq(storedFiles.invoiceId, invoiceId)).orderBy(asc(storedFiles.id));
+    return rows.map(unpackFile);
+  }
+
+  /** File name without extension: "2026-02-12 Wohnpark Wesertor Jahresabrechnung". */
+  private static downloadName({ date, site, file }: InvoiceRow): string {
+    return [isoFromGerman(date), site, file.replace(/\.(pdf|jpe?g|png|webp)$/i, "")]
+      .filter(Boolean)
+      .join(" ")
+      .replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-")
+      .slice(0, 150)
+      .trim();
   }
 
   /** Loads a document of the principal's tenant or throws NotFoundError. */

@@ -194,14 +194,20 @@ classDiagram
     +inviteUser(db, invitedBy, user) string
     +describe(token) InvitationDetails
     +accept(token, password) number
+    +createPasswordLink(db, userId, purpose, createdBy) string
     +assertEmailFree(db, email)$
     -requireOpen(db, token)
+  }
+  class PasswordResetService {
+    +ensureCanRequest(email)
+    +sendResetLink(email)
+    +createLinkForCustomerAdmin(principal) CustomerResetLink
   }
   class AiDocumentService {
     +analyzeInvoice(principal, file, scenario) InvoiceAnalysis
     +analyzeLetter(principal, file, type) LetterAnalysis
     +importInvoice(principal, input)
-    +importLetter(principal, input)
+    +importLetter(principal, input, file)
   }
   class DemoService {
     +reset(principal)
@@ -267,6 +273,8 @@ classDiagram
   ContractService ..> PlanLimits
   EmployeeService ..> PlanLimits
   EmployeeService --> InvitationService : empty password
+  PasswordResetService --> InvitationService : one-time link
+  PasswordResetService --> Mailer
   InvitationService --> Mailer
   InvoiceService --> Mailer
   AiDocumentService --> DocumentAnalyzer

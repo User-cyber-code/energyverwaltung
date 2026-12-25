@@ -1,6 +1,6 @@
 "use client";
 
-/** The invited person chooses a password; afterwards they are signed in and see the portal. */
+/** After an invitation or "Passwort vergessen" the person chooses a password; then they are signed in and see the portal. */
 import { useState, type FormEvent } from "react";
 import { portalApi } from "@/frontend/api/portalApi";
 import type { InvitationDetails } from "@/server/services/InvitationService";
@@ -29,7 +29,7 @@ export function AcceptInvitationForm({ token, invitation }: Props) {
       await portalApi.acceptInvitation(token, password);
       window.location.assign("/");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Die Einladung konnte nicht angenommen werden.");
+      setError(reason instanceof Error ? reason.message : "Das Passwort konnte nicht gespeichert werden.");
       setBusy(false);
     }
   };
@@ -38,7 +38,7 @@ export function AcceptInvitationForm({ token, invitation }: Props) {
     return (
       <AuthLayout>
         <div className="login-form">
-          <h1>Einladung nicht gültig</h1>
+          <h1>Link nicht gültig</h1>
           <p className="login-intro">{invitation}</p>
           <a className="primary" href="/login">Zur Anmeldung</a>
         </div>
@@ -46,10 +46,11 @@ export function AcceptInvitationForm({ token, invitation }: Props) {
     );
   }
 
+  const isReset = invitation.purpose === "password_reset";
   return (
     <AuthLayout>
       <form className="login-form" onSubmit={submit}>
-        <h1>Willkommen, {invitation.firstName}</h1>
+        <h1>{isReset ? "Neues Passwort" : `Willkommen, ${invitation.firstName}`}</h1>
         <p className="login-intro">
           Legen Sie Ihr Passwort für {invitation.company ? <b>{invitation.company}</b> : "das LORE Energieportal"} fest.
           Ihr Benutzername ist <b>{invitation.email}</b>.
@@ -60,7 +61,7 @@ export function AcceptInvitationForm({ token, invitation }: Props) {
         <PasswordField id="invite-repeat" label="Passwort wiederholen" autoComplete="new-password" minLength={8} value={repeat} onChange={setRepeat} required />
         <FormError message={error} />
         <button className="primary" type="submit" disabled={busy}>{busy ? "Wird gespeichert …" : "Passwort festlegen"}</button>
-        <p className="login-help">Der Einladungslink gilt nur einmal. Auf dem Handy? <a href="/app">App installieren</a></p>
+        <p className="login-help">{isReset ? "Danach sind Sie auf allen anderen Geräten abgemeldet." : "Der Einladungslink gilt nur einmal."} Auf dem Handy? <a href="/app">App installieren</a></p>
       </form>
     </AuthLayout>
   );
