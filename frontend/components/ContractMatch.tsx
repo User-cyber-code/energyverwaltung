@@ -27,7 +27,7 @@ export function ContractMatch({
     <div className={`entity-match ${contract ? "matched" : "new"}`}>
       <div><Zap /></div>
       <span>
-        <small>VERTRAGS-ABGLEICH</small>
+        <small>Vertrags-Abgleich</small>
         <strong>{contract ? (chosenId ? "Vertrag ausgewählt" : "Passender Vertrag gefunden") : missingTitle}</strong>
         <p>{text}</p>
         {choosing && (

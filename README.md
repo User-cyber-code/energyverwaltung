@@ -111,7 +111,9 @@ server/
   mail/              Mailer interface: ResendMailer (production) or LogMailer (development)
   http/              apiRoute(): session → validation → service → snapshot/error
 tests/               Vitest
-components/ui, vendor, app/globals.css   unchanged from the demo (look and feel)
+components/ui, vendor   unchanged from the demo
+app/globals.css  the whole look in one file: colours, sizes and radii as variables at the top
+app/fonts/       typeface Geist with its licence (served by the portal itself, no request to a font service)
 ```
 
 ### Principles

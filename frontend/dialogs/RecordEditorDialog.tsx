@@ -63,7 +63,6 @@ export function RecordEditorDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="editor-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">{isNew ? "NEU ANLEGEN" : "DATENSATZ BEARBEITEN"}</div>
           <DialogTitle>
             {recordKindTitle(target.kind)} {isNew ? "hinzufügen" : "bearbeiten"}
           </DialogTitle>

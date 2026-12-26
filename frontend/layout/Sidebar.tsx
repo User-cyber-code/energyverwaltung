@@ -1,8 +1,9 @@
 /** Left navigation: brand, company pill, menu, managed-service card and profile. */
 import Image from "next/image";
-import { Building2, ChevronRight, ChevronsUpDown, CircleHelp, LogOut, Smartphone, Sparkles, Zap } from "lucide-react";
+import { Building2, ChevronRight, ChevronsUpDown, CircleHelp, LogOut, Smartphone } from "lucide-react";
 import { canPromptInstall, promptInstall } from "../pwa/installPrompt";
 import type { CompanyProfileDTO, ContactDTO, SessionDTO } from "@/shared/domain";
+import { Brand } from "../components/Brand";
 import { showMessage } from "../components/Messages";
 import { LegalLinks } from "../standalone/LegalLinks";
 import { LORE_NAVIGATION, NAVIGATION, type View } from "../navigation";
@@ -58,15 +59,7 @@ export function Sidebar({
   const navigation = isService ? [LORE_NAVIGATION, ...NAVIGATION] : NAVIGATION;
   return (
     <aside className={`sidebar ${open ? "open" : ""}`}>
-      <div className="brand">
-        <div className="brand-mark">
-          <Zap size={20} />
-        </div>
-        <div>
-          <strong>LORE</strong>
-          <span>ENERGY CONTROL</span>
-        </div>
-      </div>
+      <Brand />
       <button
         className={`portfolio-pill ${isService ? "customer-switch" : ""}`}
         onClick={isService ? () => onNavigate("Kunden") : onEditCompany}
@@ -98,10 +91,7 @@ export function Sidebar({
         className="service-card"
         onClick={() => showMessage("Vertragsüberwachung, Rechnungsprüfung und Energieoptimierung durch LORE.", { title: "Managed Service", tone: "info" })}
       >
-        <div>
-          <Sparkles size={17} /> Managed Service
-        </div>
-        <p>Ihre Energieverträge werden aktiv überwacht.</p>
+        <strong>Managed Service</strong>
         <span>
           <i /> Betreuung aktiv
         </span>

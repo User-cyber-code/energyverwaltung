@@ -1,5 +1,5 @@
 /** Meter cards (Zählpunkte), one per contract, with the latest reading and photo upload. */
-import { Camera, ChevronRight, FileText, MapPin, Pencil, PlusCircle, Zap } from "lucide-react";
+import { Camera, ChevronRight, FileText, MapPin, Pencil, PlusCircle } from "lucide-react";
 import { READING_KIND_LABELS, type ContractDTO, type MeterQuotaDTO, type MeterReadingDTO } from "@/shared/domain";
 import { quotaText } from "../components/MeterQuota";
 import { PageHead } from "../components/PageHead";
@@ -37,9 +37,7 @@ export function MetersView({
   const share = quota.max ? Math.min(100, Math.round((quota.used / quota.max) * 100)) : 0;
   return (
     <>
-      <PageHead
-        eyebrow="ZÄHLPUNKTVERWALTUNG"
-        title="Zählpunkte"
+      <PageHead        title="Zählpunkte"
         text="Jede Lieferstelle eindeutig einem Vertrag und Standort zugeordnet."
         action={
           canUpload && (
@@ -52,7 +50,7 @@ export function MetersView({
       />
       <div className={`quota-bar ${share >= 90 ? "tight" : ""}`}>
         <span>
-          <small>IHR PAKET</small>
+          <small>Ihr Paket</small>
           <strong>{quotaText(quota)}</strong>
         </span>
         <div className="quota-meter"><i style={{ width: `${share}%` }} /></div>
@@ -65,10 +63,7 @@ export function MetersView({
           const last = latestReading(readings, m.id);
           return (
             <article className="meter-card clickable-card" key={m.id} onClick={() => onOpen(m)}>
-              <div className={`meter-type ${m.type === "Gas" ? "gas" : ""}`}>
-                <Zap size={19} />
-              </div>
-              <span>{m.type.toUpperCase()}</span>
+              <span>{m.type}</span>
               <h3>{m.meter}</h3>
               <p>
                 <MapPin size={15} />

@@ -26,8 +26,7 @@ export function AdminLoginDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="admin-login-dialog">
-        <DialogHeader><div className="dialog-kicker">GESCHÜTZTE RECHTEVERWALTUNG</div><DialogTitle>Separater Admin-Login</DialogTitle><DialogDescription>Nur der Kunden-Administrator und der LORE-Konzernzugang dürfen Mitarbeiterrechte verändern.</DialogDescription></DialogHeader>
-        <div className="admin-login-icon"><ShieldCheck /></div>
+        <DialogHeader><DialogTitle>Separater Admin-Login</DialogTitle><DialogDescription>Nur der Kunden-Administrator und der LORE-Konzernzugang dürfen Mitarbeiterrechte verändern.</DialogDescription></DialogHeader>
         <div className="edit-form admin-login-form">
           <label><span>Admin-E-Mail-Adresse</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           <label><span>Admin-Passwort</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mindestens 6 Zeichen" /></label>

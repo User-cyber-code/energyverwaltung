@@ -39,9 +39,7 @@ export function ContractsView({
 
   return (
     <>
-      <PageHead
-        eyebrow="VERTRAGSVERWALTUNG"
-        title="Alle Energieverträge"
+      <PageHead        title="Alle Energieverträge"
         text="Laufzeiten, Konditionen, Zählernummern und Ansprechpartner jederzeit griffbereit."
         action={
           <button className="primary" onClick={() => onEdit(null)}>
@@ -122,21 +120,21 @@ export function ContractsView({
                 <strong>{c.site}</strong>
                 <small>{c.number}</small>
               </span>
-              <span>
+              <span data-label="Zählernummer">
                 <strong>{c.meter}</strong>
                 <small>{c.address}</small>
               </span>
-              <span>{c.type}</span>
-              <span>{c.provider}</span>
-              <span>
+              <span data-label="Energieart">{c.type}</span>
+              <span data-label="Anbieter">{c.provider}</span>
+              <span data-label="Arbeitspreis">
                 <strong>{c.price}</strong>
                 <small>{c.base} Grundpreis</small>
               </span>
-              <span>
+              <span data-label="Vertragsende">
                 {c.end}
                 <small>Kündigen bis {c.cancellation}</small>
               </span>
-              <span>
+              <span data-label="Status">
                 <i className={statusClass(c.status)} />
                 {c.status}
               </span>

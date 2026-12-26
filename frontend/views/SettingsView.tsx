@@ -1,5 +1,5 @@
 /** Settings: active role, rights matrix, company profile, employees and LORE billing. */
-import { Bell, Building2, CheckCircle2, ChevronRight, ClipboardList, Download, LockKeyhole, RotateCcw, Send, Sparkles, Users } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import {
   CUSTOMER_ROLES,
   type AccessMode,
@@ -74,11 +74,10 @@ export function SettingsView({
   const showEmployees = userUsage.max > 1 || employees.length > 0;
   return (
     <>
-      <PageHead eyebrow="KONTO & VERWALTUNG" title="Einstellungen" text="Unternehmen, Benutzer und Benachrichtigungen verwalten." />
+      <PageHead title="Einstellungen" text="Unternehmen, Benutzer und Benachrichtigungen verwalten." />
       <section className="panel permission-banner">
-        <div className="permission-icon"><LockKeyhole /></div>
         <div>
-          <span>{demoMode ? "AKTIVE DEMO-ROLLE" : canSwitchView ? "AKTIVE ANSICHT" : "IHRE ROLLE"}</span>
+          <span>{demoMode ? "Aktive Demo-Rolle" : canSwitchView ? "Aktive Ansicht" : "Ihre Rolle"}</span>
           <strong>{roleTitle(accessMode, customerRole)}</strong>
           <p>{roleDescription(accessMode, canDirectEdit)}</p>
         </div>
@@ -114,14 +113,13 @@ export function SettingsView({
       <section className="panel rights-matrix">
         <div className="rights-head">
           <div>
-            <span>RECHTE IM MANAGED SERVICE</span>
-            <h3>Klare Verantwortung ohne Datenrisiko</h3>
+            <h3>Wer darf was ändern?</h3>
           </div>
           <b>Jede Änderung wird protokolliert</b>
         </div>
         <div className="rights-columns">
           <div>
-            <strong><CheckCircle2 /> Kunde ändert direkt</strong>
+            <strong>Kunde ändert direkt</strong>
             <ul>
               <li>Verträge und Zählpunkte innerhalb des Pakets</li>
               <li>Ansprechpartner und Kontaktdaten</li>
@@ -131,14 +129,14 @@ export function SettingsView({
             </ul>
           </div>
           <div>
-            <strong><ClipboardList /> LORE gibt frei</strong>
+            <strong>LORE gibt frei</strong>
             <ul>
               <li>Zählpunkte über das Paket hinaus (kostenpflichtig)</li>
               <li>Korrekturen aus Abrechnungen</li>
             </ul>
           </div>
           <div>
-            <strong><Sparkles /> LORE übernimmt</strong>
+            <strong>LORE übernimmt</strong>
             <ul>
               <li>Rechnungs- und Vertragsprüfung</li>
               <li>Klärfälle und Versorgerkontakt</li>
@@ -151,7 +149,6 @@ export function SettingsView({
       <div className="settings-grid">
         {demoMode && (
           <section className="panel setting-card access-card">
-            <div className="setting-icon"><LockKeyhole /></div>
             <h3>Zugangsportal</h3>
             <p>Kundenbereich oder Konzernverwaltung mit Vollzugriff öffnen.</p>
             <button onClick={onOpenAccess}>
@@ -160,7 +157,6 @@ export function SettingsView({
           </section>
         )}
         <section className="panel setting-card">
-          <div className="setting-icon"><Building2 /></div>
           <h3>Konzernprofil</h3>
           <p>{companyProfile.name} · Konzernname und eigenes Logo für das Kundenportal.</p>
           <button onClick={onEditCompany}>
@@ -169,7 +165,6 @@ export function SettingsView({
         </section>
         {showEmployees && (
           <section className="panel setting-card">
-            <div className="setting-icon"><Users /></div>
             <h3>Mitarbeiter & Rechte</h3>
             <p>
               {userUsage.used} von {userUsage.max} Benutzern Ihres Tarifs belegt
@@ -195,7 +190,6 @@ export function SettingsView({
         )}
         {accessMode === "service" && (
           <section className="panel setting-card">
-            <div className="setting-icon"><Send /></div>
             <h3>Neuen Kunden einladen</h3>
             <p>Kundenbereich anlegen und den Kunden-Admin per E-Mail-Link einladen.</p>
             <button onClick={onInviteCustomer}>
@@ -205,7 +199,6 @@ export function SettingsView({
         )}
         {demoMode && (
           <section className="panel setting-card">
-            <div className="setting-icon"><Bell /></div>
             <h3>Benachrichtigungen</h3>
             <p>Fristen, Rechnungen und Statusänderungen.</p>
             <button onClick={() => showMessage("Benachrichtigungen für Fristen, Rechnungen und Klärfälle sind aktiviert.", { title: "Demo", tone: "info" })}>
@@ -215,7 +208,6 @@ export function SettingsView({
         )}
         {demoMode && (
           <section className="panel setting-card danger-card">
-            <div className="setting-icon"><RotateCcw /></div>
             <h3>Demodaten zurücksetzen</h3>
             <p>Alle manuellen Änderungen auf den Ausgangszustand zurücksetzen.</p>
             <button onClick={onResetData}>
@@ -228,7 +220,7 @@ export function SettingsView({
       {SHOW_PLAN_PRICES && (
       <section className="panel lore-billing-panel">
         <div className="lore-billing-head">
-          <div><span>LORE-ABRECHNUNG</span><h3>Unsere Rechnungen an Ihr Unternehmen</h3><p>Software- und Managed-Service-Rechnungen zentral einsehen und herunterladen.</p></div>
+          <div><h3>Unsere Rechnungen an Ihr Unternehmen</h3><p>Software- und Managed-Service-Rechnungen zentral einsehen und herunterladen.</p></div>
           <b>{platformInvoices.length} Rechnungen</b>
         </div>
         <div className="lore-billing-table">

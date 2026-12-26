@@ -5,8 +5,8 @@ import {
   FileText,
   LayoutDashboard,
   MapPin,
+  ScanText,
   Settings,
-  Sparkles,
   WalletCards,
   Zap,
 } from "lucide-react";
@@ -28,7 +28,7 @@ export const NAVIGATION: { label: View; icon: typeof Zap }[] = [
   { label: "Zählpunkte", icon: Zap },
   { label: "Standorte", icon: MapPin },
   { label: "Rechnungen", icon: WalletCards },
-  { label: "KI-Center", icon: Sparkles },
+  { label: "KI-Center", icon: ScanText },
   { label: "Anträge", icon: ClipboardList },
   { label: "Einstellungen", icon: Settings },
 ];

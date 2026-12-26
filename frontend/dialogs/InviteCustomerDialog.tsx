@@ -48,7 +48,6 @@ export function InviteCustomerDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="employee-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">LORE SERVICE · NEUER KUNDE</div>
           <DialogTitle>Kunden einladen</DialogTitle>
           <DialogDescription>Legt den Kunden im gewählten Tarif an und sendet dem Kunden-Admin einen Einladungslink. Pro Kunde gibt es genau einen Benutzer.</DialogDescription>
         </DialogHeader>

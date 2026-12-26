@@ -4,7 +4,7 @@
  * original is stored with it.
  */
 import { useState } from "react";
-import { CheckCircle2, FileText, Sparkles } from "lucide-react";
+import { CheckCircle2, FileText, ScanText } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { contractOfBill } from "@/shared/billMatch";
 import { LETTER_TYPES, type ContractDTO, type ExtractedLetter, type LegalEntityDTO, type LetterType } from "@/shared/domain";
@@ -80,7 +80,6 @@ export function AiLetterDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="ai-letter-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">KI-SCHREIBENERKENNUNG</div>
           <DialogTitle>Versorgerschreiben in den Vertrag übernehmen</DialogTitle>
           <DialogDescription>Preisanpassungen, Kündigungen, Vertragsbestätigungen und Zählerwechsel werden erkannt und dem richtigen Vertrag zugeordnet.</DialogDescription>
         </DialogHeader>
@@ -99,7 +98,7 @@ export function AiLetterDialog({
               <span>Vor dem Speichern prüfen Sie die erkannten Werte.</span>
               <div>
                 <button className="cancel-action" onClick={onClose}>Abbrechen</button>
-                <button className="primary" disabled={busy} onClick={analyzeLetter}><Sparkles size={16} /> {busy ? "Wird analysiert …" : "Schreiben analysieren"}</button>
+                <button className="primary" disabled={busy} onClick={analyzeLetter}><ScanText size={16} /> {busy ? "Wird analysiert …" : "Schreiben analysieren"}</button>
               </div>
             </div>
           </>
@@ -107,7 +106,7 @@ export function AiLetterDialog({
           <>
             <div className="entity-match matched">
               <div><CheckCircle2 /></div>
-              <span><small>DOKUMENTTYP · {review.letter.confidence} % SICHERHEIT</small><strong>{review.letter.type} erkannt</strong><p>{[review.letter.provider, review.fileName].filter(Boolean).join(" · ")}</p></span>
+              <span><small>Dokumenttyp · {review.letter.confidence} % Sicherheit</small><strong>{review.letter.type} erkannt</strong><p>{[review.letter.provider, review.fileName].filter(Boolean).join(" · ")}</p></span>
             </div>
             <ContractMatch
               contracts={contracts}

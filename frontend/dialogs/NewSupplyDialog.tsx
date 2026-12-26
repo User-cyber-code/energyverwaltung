@@ -92,7 +92,6 @@ export function NewSupplyDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="new-supply-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">VERTRAG & ZÄHLPUNKT</div>
           <DialogTitle>{request ? "Antrag bearbeiten" : "Neuen Zählpunkt & Vertrag hinzufügen"}</DialogTitle>
           <DialogDescription>
             Pflicht sind nur Lieferadresse, Zählernummer und Anbieter. Den Rest können Sie später ergänzen.

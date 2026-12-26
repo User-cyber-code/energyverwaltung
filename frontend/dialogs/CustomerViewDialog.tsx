@@ -1,6 +1,6 @@
 /** LORE staff: chooses and confirms the customer whose portal is shown in the customer or admin view. */
 import { useState } from "react";
-import { Building2, CheckCircle2, Search, Send } from "lucide-react";
+import { CheckCircle2, Search, Send } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CustomerSummaryDTO } from "@/shared/domain";
 
@@ -29,9 +29,8 @@ export function CustomerViewDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="customer-view-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">{mode === "admin" ? "ADMINZUGANG" : "KUNDENZUGANG"}</div>
           <DialogTitle>Welchen Kunden möchten Sie ansehen?</DialogTitle>
-          <DialogDescription>Sie sehen danach genau die Daten dieses Kunden. Sein Passwort brauchen Sie dafür nicht.</DialogDescription>
+          <DialogDescription>{mode === "admin" ? "Adminzugang" : "Kundenzugang"}: Sie sehen danach genau die Daten dieses Kunden. Sein Passwort brauchen Sie dafür nicht.</DialogDescription>
         </DialogHeader>
         {customers.length >= SEARCH_FROM && (
           <label className="customer-search">
@@ -43,7 +42,6 @@ export function CustomerViewDialog({
           {shown.map((customer) => (
             <label key={customer.id} className={customer.id === chosenId ? "chosen" : ""}>
               <input type="radio" name="customer" checked={customer.id === chosenId} onChange={() => setChosenId(customer.id)} />
-              <Building2 size={18} />
               <span>
                 <strong>{customer.name}</strong>
                 <small>{customer.admin ? `${customer.admin.name} · ${customer.admin.email}` : "Kein Zugang eingerichtet"}</small>

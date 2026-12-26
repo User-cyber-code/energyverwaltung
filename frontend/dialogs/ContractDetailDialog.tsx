@@ -1,6 +1,6 @@
 /** Contract detail popup with the role-specific actions. */
 import { useState } from "react";
-import { Camera, ClipboardCheck, FileText, Image as ImageIcon, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Camera, ClipboardCheck, FileText, Image as ImageIcon, Pencil, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { needsCheck, READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { formatReading } from "@/shared/numbers";
@@ -79,16 +79,12 @@ export function ContractDetailDialog({
     <Dialog open={!!contract} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="contract-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">{contract?.status?.toUpperCase()}</div>
           <DialogTitle>{contract?.site}</DialogTitle>
           <DialogDescription>
             {contract?.address} · {contract?.number}
           </DialogDescription>
         </DialogHeader>
         <div className="contract-hero">
-          <div className="energy-icon">
-            <Zap />
-          </div>
           <div>
             <span>{contract?.type} · Anbieter</span>
             <strong>{contract?.provider}</strong>

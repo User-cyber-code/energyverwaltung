@@ -35,11 +35,11 @@ export function ReadingFields({ reading, onSave }: { reading: MeterReadingDTO; o
   return (
     <div className="reading-fields">
       <label>
-        <small>ABGELESEN AM</small>
+        <small>Abgelesen am</small>
         <input type="date" value={day} max={todayIso()} onChange={(event) => setDay(event.target.value)} />
       </label>
       <label>
-        <small>ZÄHLERSTAND IN {reading.unit}</small>
+        <small>Zählerstand in {reading.unit}</small>
         <input className="reading-value" inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
       </label>
       {(day !== savedDay || value !== savedValue) && (

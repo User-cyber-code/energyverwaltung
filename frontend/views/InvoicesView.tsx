@@ -1,5 +1,5 @@
 /** Document centre: bills with their file and contract, AI recognition entry point, team support. */
-import { Download, FileText, Pencil, Send, Sparkles, Trash2, Upload } from "lucide-react";
+import { Download, FileText, Pencil, ScanText, Send, Trash2, Upload } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { needsCheck, READING_KIND_LABELS, type ContractDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { ALL_YEARS, filterInvoicesByYear, listInvoiceYears } from "@/shared/invoiceYears";
@@ -42,9 +42,7 @@ export function InvoicesView({
   const rows = filterInvoicesByYear(invoices, year);
   return (
     <>
-      <PageHead
-        eyebrow="DOKUMENTENCENTER"
-        title="Rechnungen & Abrechnungen"
+      <PageHead        title="Rechnungen & Abrechnungen"
         text="KI erkennt Rechnungsdaten, ordnet Gesellschaften und Zählpunkte zu und bereitet den Versand vor."
         action={
           <div className="download-group">
@@ -58,13 +56,13 @@ export function InvoicesView({
               </SelectContent>
             </Select>
             {rows.some((invoice) => invoice.files.length > 0) && (
-              <a className="primary" href={`/api/invoices/archive?year=${year}`} download>
+              <a className="secondary-action" href={`/api/invoices/archive?year=${year}`} download>
                 <Download size={17} /> {year === ALL_YEARS ? "Alle Rechnungen" : `Rechnungen ${year}`} (ZIP)
               </a>
             )}
             {canUpload && (
               <button className="secondary-action ai-upload-button" onClick={onAiUpload}>
-                <Sparkles size={17} /> KI-Rechnungserkennung
+                <ScanText size={16} /> KI-Rechnungserkennung
               </button>
             )}
           </div>
@@ -72,17 +70,14 @@ export function InvoicesView({
       />
       <section className="panel invoice-panel">
         <div className="ai-invoice-banner">
-          <div className="ai-orb"><Sparkles /></div>
           <div>
-            <span>LORE AI DOCUMENT CONTROL</span>
-            <strong>Rechnung hochladen – den Rest übernimmt die KI</strong>
-            <p>Gesellschaft erkennen, Zählpunkt abgleichen, Vertragsdaten erfassen und prüfbereit zuordnen.</p>
+            <strong>Neue Rechnung hochladen</strong>
+            <p>Die KI erkennt Gesellschaft, Zählpunkt und Vertragsdaten. Sie prüfen das Ergebnis vor dem Speichern.</p>
           </div>
           {canUpload && <button className="primary" onClick={onAiUpload}><Upload size={16} /> Rechnung analysieren</button>}
         </div>
         <div className="invoice-summary">
           <div>
-            <FileText />
             <span>
               <strong>{rows.length} Dokumente</strong>
               <small>{year === ALL_YEARS ? "aus allen Jahren" : `mit Dokumentdatum ${year}`}</small>
@@ -95,7 +90,6 @@ export function InvoicesView({
           return (
             <div className="invoice-row invoice-action-row" key={x.id}>
               <button className="invoice-main" onClick={() => onEdit(x)}>
-                <div className="pdf">PDF</div>
                 <span>
                   <strong>{x.file}</strong>
                   <small>{x.site}{contract ? "" : " · keinem Vertrag zugeordnet"}</small>
@@ -109,7 +103,7 @@ export function InvoicesView({
               </button>
               <button className="send-invoice" title={TEAM_SUPPORT.email} onClick={() => onSend(x)}>
                 <Send size={15} />
-                <span><strong>An Team-Support</strong><small>{TEAM_SUPPORT.email}</small></span>
+                An Team-Support
               </button>
               <div className="invoice-links">
                 {contract && <button onClick={() => onOpenContract(contract)}>Vertrag {contract.number} · Zähler {contract.meter}</button>}

@@ -6,7 +6,7 @@
  *  - QuotaRequestsPanel: LORE's list of open requests with approve / decline.
  */
 import { useState } from "react";
-import { BellRing, CheckCircle2, Clock3, PlusCircle, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, PlusCircle, XCircle } from "lucide-react";
 import type { MeterQuotaDTO, QuotaRequestDTO } from "@/shared/domain";
 
 /** "11 von 20 Zählpunkten belegt" (+ "davon 5 zusätzlich freigegeben"). */
@@ -126,7 +126,6 @@ export function QuotaRequestsPanel({
     <section className="panel quota-panel">
       <div className="panel-head">
         <div>
-          <span><BellRing size={13} /> NEUE ANFRAGEN</span>
           <h2>Zusätzliche Zählpunkte (kostenpflichtig)</h2>
         </div>
       </div>

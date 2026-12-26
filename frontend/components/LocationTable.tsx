@@ -1,5 +1,5 @@
 /** Table of locations used on the dashboard and on the locations page. */
-import { Building2, ChevronRight, Pencil, Users } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import type { ContractDTO, LocationDTO } from "@/shared/domain";
 
 /** Location table used on the dashboard and the locations page. */
@@ -31,16 +31,13 @@ export function LocationTable({
       {rows.map((l) => (
         <div className="location-row" key={l.id}>
           <span>
-            <i>
-              <Building2 size={18} />
-            </i>
             <span>
               <strong>{l.name}</strong>
               <small>{l.address}</small>
             </span>
           </span>
-          <span>{l.meters}</span>
-          <span>
+          <span data-label="Zählpunkte">{l.meters}</span>
+          <span data-label="Aktive Verträge">
             <button
               className="link-contract"
               disabled={!contracts.some((c) => c.site === l.name)}
@@ -49,18 +46,18 @@ export function LocationTable({
               {l.contracts} Verträge
             </button>
           </span>
-          <span>
+          <span data-label="Monatskosten">
             <strong>{l.cost}</strong>
           </span>
-          <span>
+          <span data-label="Nächste Frist">
             <b className={l.risk ? "risk" : "safe"}>{l.deadline}</b>
           </span>
           {onEdit && canDirectEdit ? (
-            <button className="row-edit" onClick={() => onEdit(l)}>
+            <button className="row-edit" aria-label={`${l.name} bearbeiten`} onClick={() => onEdit(l)}>
               {isService ? <Pencil size={15} /> : <Users size={15} />}
             </button>
           ) : (
-            <ChevronRight size={17} />
+            <span />
           )}
         </div>
       ))}

@@ -2,18 +2,16 @@
 
 /** Shared look of the pages before the portal: sign-in and invitation (styles `.login-*`). */
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Eye, EyeOff, Zap } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import { Brand } from "../components/Brand";
 import { LegalLinks } from "./LegalLinks";
 
-/** The logo above the page's own content, centred on a plain background. */
+/** The lettering above the page's own content, centred on a plain background. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="login-page">
       <div className="login-column">
-        <div className="brand">
-          <div className="brand-mark"><Zap size={20} /></div>
-          <div><strong>LORE</strong><span>ENERGY CONTROL</span></div>
-        </div>
+        <Brand />
         {children}
         <LegalLinks />
       </div>

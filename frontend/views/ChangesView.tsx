@@ -24,7 +24,6 @@ export function ChangesView({
   return (
     <>
       <PageHead
-        eyebrow="ANFRAGEN AN LORE"
         title="Anträge"
         text={isService
           ? "Anträge des Kunden prüfen und freigeben. Neue Verträge stehen danach unter „Verträge“."
@@ -54,7 +53,6 @@ export function ChangesView({
         </div>
         {audit.map((entry) => (
           <div className="audit-row" key={entry.id}>
-            <i />
             <div><strong>{entry.title}</strong><span>{entry.detail}</span></div>
             <div><strong>{entry.actor}</strong><span>{entry.time}</span></div>
           </div>

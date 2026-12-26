@@ -28,13 +28,13 @@ export function ReadingCheck({ reading, onCheck }: { reading: MeterReadingDTO; o
     <div className="reading-fields reading-check">
       {reading.fileUrl && <a href={reading.fileUrl} target="_blank" rel="noreferrer"><FileText size={14} /> Rechnung zum Vergleichen öffnen</a>}
       <label>
-        <small>ABLESEART LAUT RECHNUNG</small>
+        <small>Ableseart laut Rechnung</small>
         <select value={kind} onChange={(event) => setKind(event.target.value as ReadingKind)}>
           {BILL_READING_KINDS.map((option) => <option key={option} value={option}>{READING_KIND_LABELS[option]}</option>)}
         </select>
       </label>
       <label>
-        <small>ZÄHLERSTAND IN {reading.unit}</small>
+        <small>Zählerstand in {reading.unit}</small>
         <input inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
       </label>
       <label className="check-line">

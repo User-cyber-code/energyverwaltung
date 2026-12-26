@@ -53,7 +53,6 @@ export function CompanyProfileDialog({
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="company-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">DIREKT DURCH DEN KUNDEN ÄNDERBAR</div>
           <DialogTitle>Unternehmensprofil</DialogTitle>
           <DialogDescription>Firmenname und Logo werden in Ihrem gesamten Kundenportal angezeigt.</DialogDescription>
         </DialogHeader>
@@ -61,7 +60,7 @@ export function CompanyProfileDialog({
           <div className="company-logo-preview">
             {logo ? <Image src={logo} alt="Vorschau des Unternehmenslogos" width={62} height={62} unoptimized /> : <Building2 />}
           </div>
-          <div><span>VORSCHAU</span><strong>{name || "Unternehmensname"}</strong><small>Managed Service Portfolio</small></div>
+          <div><span>Vorschau</span><strong>{name || "Unternehmensname"}</strong><small>Managed Service Portfolio</small></div>
         </div>
         <div className="edit-form company-form">
           <label className="form-wide">

@@ -23,9 +23,7 @@ export function LocationsView({
 }) {
   return (
     <>
-      <PageHead
-        eyebrow="OBJEKTVERWALTUNG"
-        title="Standorte & Objekte"
+      <PageHead        title="Standorte & Objekte"
         text="Alle Gebäude, Lieferstellen und Monatskosten gebündelt an einem Ort."
         action={
           <button className="primary" onClick={() => onEdit(null)}>

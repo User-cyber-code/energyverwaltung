@@ -4,7 +4,7 @@
  * for display; the server repeats the matching when importing.
  */
 import { useRef, useState } from "react";
-import { CheckCircle2, Plus, Sparkles, Upload } from "lucide-react";
+import { CheckCircle2, Plus, ScanText, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ContractMatch } from "../components/ContractMatch";
 import { showMessage } from "../components/Messages";
@@ -101,8 +101,7 @@ export function AiInvoiceDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="ai-invoice-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">LORE AI · AUTOMATISCHE RECHNUNGSERKENNUNG</div>
-          <DialogTitle>Jahresabrechnung intelligent verarbeiten</DialogTitle>
+          <DialogTitle>Rechnung hochladen</DialogTitle>
           <DialogDescription>Die KI liest das Dokument, gleicht Gesellschaft und Zählpunkt ab und schlägt die passende Datenübernahme vor.</DialogDescription>
         </DialogHeader>
         <div className="ai-steps">
@@ -123,12 +122,11 @@ export function AiInvoiceDialog({
               <button className={scenario === "existing" ? "active" : ""} onClick={() => setScenario("existing")}><CheckCircle2 /> Bestehende Gesellschaft + neuer Zähler</button>
               <button className={scenario === "new" ? "active" : ""} onClick={() => setScenario("new")}><Plus /> Neue Gesellschaft automatisch erstellen</button>
             </div>}
-            <div className="editor-footer"><span>KI-Verarbeitung startet nach dem Upload</span><div><button className="cancel-action" onClick={onClose}>Abbrechen</button><button className="primary" onClick={analyze}><Sparkles size={16} /> Mit KI analysieren</button></div></div>
+            <div className="editor-footer"><span>KI-Verarbeitung startet nach dem Upload</span><div><button className="cancel-action" onClick={onClose}>Abbrechen</button><button className="primary" onClick={analyze}><ScanText size={16} /> Mit KI analysieren</button></div></div>
           </>
         )}
         {phase === "analyzing" && (
           <div className="ai-processing">
-            <div className="ai-processing-orb"><Sparkles /></div>
             <strong>Dokument wird analysiert …</strong>
             <span>Gesellschaft und Rechnungssteller erkennen</span>
             <span>Zählernummer und MaLo-ID abgleichen</span>
@@ -141,7 +139,7 @@ export function AiInvoiceDialog({
             <div className={`entity-match ${nameMissing ? "new" : "matched"}`}>
               <div>{nameMissing ? <Plus /> : <CheckCircle2 />}</div>
               <span>
-                <small>GESELLSCHAFTS-ABGLEICH</small>
+                <small>Gesellschafts-Abgleich</small>
                 <strong>{nameMissing ? "Wem gehört die Rechnung?" : matchedEntity ? matchedEntity.name : data.companyName || companyName}</strong>
                 <p>
                   {nameMissing

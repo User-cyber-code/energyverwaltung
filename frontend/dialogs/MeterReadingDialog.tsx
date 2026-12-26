@@ -12,7 +12,7 @@
  *   - Nein → the user picks the existing meter; the same file is sent again.
  */
 import { useState } from "react";
-import { AlertTriangle, Camera, CheckCircle2, FileText, Gauge, HardDrive, PlusCircle, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, FileText, Gauge, HardDrive, PlusCircle, ScanText, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showMessage } from "../components/Messages";
 import {
@@ -102,7 +102,6 @@ export function MeterReadingDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="ai-invoice-dialog reading-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">LORE AI · {isPhoto ? "ZÄHLERSTAND PER FOTO" : "ABRECHNUNG PRÜFEN"}</div>
           <DialogTitle>{isPhoto ? "Zählerfoto hochladen" : "Abrechnung hochladen"}</DialogTitle>
           <DialogDescription>
             {isPhoto
@@ -141,7 +140,7 @@ export function MeterReadingDialog({
               <span>Fotos und Rechnungen werden komprimiert und beim Zähler gespeichert.</span>
               <div>
                 <button className="cancel-action" onClick={onClose}>Abbrechen</button>
-                <button className="primary" onClick={() => send()}><Sparkles size={16} /> Mit KI auswerten</button>
+                <button className="primary" onClick={() => send()}><ScanText size={16} /> Mit KI auswerten</button>
               </div>
             </div>
           </>
@@ -149,7 +148,6 @@ export function MeterReadingDialog({
 
         {phase === "analyzing" && (
           <div className="ai-processing">
-            <div className="ai-processing-orb"><Sparkles /></div>
             <strong>{isPhoto ? "Zählerfoto wird gelesen …" : "Abrechnung wird geprüft …"}</strong>
             <span>Zählernummer erkennen und Ihrem Objekt zuordnen</span>
             <span>{isPhoto ? "Zählerstand ablesen und Verbrauch berechnen" : "Zählerstände und Ableseart (echt / geschätzt) auslesen"}</span>
@@ -269,7 +267,7 @@ function MeterMatch({ meter, label }: { meter: MatchedMeter; label: string }) {
         <strong>{meter.site}</strong>
         <p>{meter.meter} · {meter.type} · {meter.address}</p>
       </span>
-      <b>GESPEICHERT</b>
+      <b>Gespeichert</b>
     </div>
   );
 }
@@ -281,7 +279,7 @@ function PhotoResult({ outcome, onSave }: { outcome: Extract<PhotoReadingOutcome
     <>
       <MeterMatch
         meter={outcome.meter}
-        label={outcome.createdMeter ? "NEUER ZÄHLER HINZUGEFÜGT" : `ZÄHLER ERKANNT · ${extracted.confidence} % SICHER`}
+        label={outcome.createdMeter ? "Neuer Zähler hinzugefügt" : `Zähler erkannt · ${extracted.confidence} % sicher`}
       />
       <div className="reading-hero">
         <div>
@@ -299,13 +297,13 @@ function PhotoResult({ outcome, onSave }: { outcome: Extract<PhotoReadingOutcome
         </div>
         {previous && outcome.consumption !== null ? (
           <div className="reading-consumption">
-            <small>VERBRAUCH SEIT {previous.readOn}</small>
+            <small>Verbrauch seit {previous.readOn}</small>
             <strong>{formatReading(outcome.consumption)} <em>{reading.unit}</em></strong>
             <span>in {outcome.days} Tagen{outcome.perDay !== null && ` · Ø ${formatReading(outcome.perDay)} ${reading.unit}/Tag`} · vorher {formatReading(previous.value)}</span>
           </div>
         ) : (
           <div className="reading-consumption start">
-            <small>STARTWERT</small>
+            <small>Startwert</small>
             <strong>Erster Zählerstand</strong>
             <span>Ab dem nächsten Foto oder der nächsten Abrechnung berechnet LORE Ihren Verbrauch.</span>
           </div>
@@ -321,7 +319,7 @@ function BillResult({ outcome }: { outcome: Extract<BillReadingOutcome, { status
   const { extracted, checks, corrections } = outcome;
   return (
     <>
-      <MeterMatch meter={outcome.meter} label={outcome.createdMeter ? "NEUER ZÄHLER HINZUGEFÜGT" : "ABRECHNUNG ZUGEORDNET"} />
+      <MeterMatch meter={outcome.meter} label={outcome.createdMeter ? "Neuer Zähler hinzugefügt" : "Abrechnung zugeordnet"} />
       <div className="bill-summary">
         <span><small>Versorger</small>{extracted.provider}</span>
         <span><small>Zeitraum</small>{extracted.period}</span>
@@ -437,11 +435,11 @@ function Unmatched({
       <div className="entity-match new">
         <div><FileText /></div>
         <span>
-          <small>ZÄHLER NICHT IN IHREN ZÄHLPUNKTEN</small>
+          <small>Zähler nicht in Ihren Zählpunkten</small>
           <strong>Zählernummer {number}</strong>
           <p>Dieser Zähler ist in Ihren Zählpunkten nicht vorhanden. Es wurde noch nichts gespeichert.</p>
         </span>
-        <b>{answer === "new" ? "NEU" : "PRÜFEN"}</b>
+        <b>{answer === "new" ? "Neu" : "Prüfen"}</b>
       </div>
 
       {answer === "ask" && (

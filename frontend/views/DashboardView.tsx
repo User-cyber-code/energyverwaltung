@@ -1,5 +1,5 @@
 /** Start page: key figures, consumption chart, deadlines and location overview of one customer. */
-import { ChevronRight, FileText, MapPin, Sparkles, WalletCards, Zap } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { ContractDTO, DashboardDTO, LocationDTO } from "@/shared/domain";
 import { Deadline } from "../components/Deadline";
@@ -8,11 +8,9 @@ import { PageHead } from "../components/PageHead";
 import { Stat } from "../components/Stat";
 import type { View } from "../navigation";
 
-/** Today's date as shown above the greeting, e.g. "DONNERSTAG, 18. DEZEMBER 2026". */
+/** Today's date as shown below the greeting, e.g. "Donnerstag, 18. Dezember 2026". */
 function todayLabel(): string {
-  return new Date()
-    .toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-    .toUpperCase();
+  return new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
 /** Time-of-day greeting with the signed-in person's name. */
@@ -84,48 +82,39 @@ export function DashboardView({
 
   return (
     <>
-      <PageHead
-        eyebrow={todayLabel()}
-        title={title}
-        text="Ihr Energieportfolio auf einen Blick."
+      <PageHead        title={title}
+        text={`${todayLabel()} · Ihr Energieportfolio auf einen Blick.`}
         action={
           <button className="primary" onClick={() => go("Verträge")}>
-            <Sparkles size={17} /> Optimierung ansehen
+            Optimierung ansehen
           </button>
         }
       />
       <div className="stats">
-        <Stat onClick={() => go("Standorte")} icon={MapPin} label="Standorte" value={String(rows.length)} sub="Objekte im Portfolio" tone="blue" />
+        <Stat onClick={() => go("Standorte")} label="Standorte" value={String(rows.length)} sub="Objekte im Portfolio" />
         <Stat
           onClick={() => go("Zählpunkte")}
-          icon={Zap}
           label="Zählpunkte"
           value={String(contracts.length)}
           sub={`${electricity} Strom · ${contracts.length - electricity} Gas`}
-          tone="gold"
         />
         <Stat
           onClick={() => go("Verträge")}
-          icon={FileText}
           label="Aktive Verträge"
           value={String(figures.runningContracts)}
           sub={`${contracts.filter((c) => c.status === "Klärfall").length} in Klärung`}
-          tone="violet"
         />
         <Stat
           onClick={() => go("Verträge")}
-          icon={WalletCards}
           label="Monatliche Fixkosten"
           value={figures.monthlyCost}
           sub={figures.contractsWithoutCost > 0 ? `${figures.contractsWithoutCost} Abschläge noch offen` : "Summe der Abschläge"}
-          tone="green"
         />
       </div>
       <div className="dashboard-grid">
         <section className="panel consumption">
           <div className="panel-head">
             <div>
-              <span>VERBRAUCH & KOSTEN</span>
               <h2>Portfolioentwicklung</h2>
             </div>
             <select value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
@@ -141,14 +130,9 @@ export function DashboardView({
           <div className="chart">
             <div className="gridlines" />
             <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#2364eb" stopOpacity=".25" />
-                  <stop offset="1" stopColor="#2364eb" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <path d={`${line} L${CHART_WIDTH} ${CHART_HEIGHT} L0 ${CHART_HEIGHT}Z`} fill="url(#area)" />
-              <path d={line} fill="none" stroke="#2364eb" strokeWidth="4" strokeLinecap="round" />
+              {/* Colours and line width: .chart-area and .chart-line in globals.css. */}
+              <path className="chart-area" d={`${line} L${CHART_WIDTH} ${CHART_HEIGHT} L0 ${CHART_HEIGHT}Z`} />
+              <path className="chart-line" d={line} />
             </svg>
             <div className="months">
               {series.map((month, index) => (
@@ -160,7 +144,6 @@ export function DashboardView({
         <section className="panel deadlines">
           <div className="panel-head">
             <div>
-              <span>NÄCHSTE SCHRITTE</span>
               <h2>Fristen & Handlungsbedarf</h2>
             </div>
             <button onClick={() => go("Verträge")}>Alle anzeigen</button>
@@ -181,7 +164,6 @@ export function DashboardView({
       <section className="panel locations-panel">
         <div className="panel-head">
           <div>
-            <span>PORTFOLIO</span>
             <h2>Standorte im Überblick</h2>
           </div>
           <button onClick={() => go("Standorte")}>

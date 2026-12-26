@@ -18,7 +18,6 @@ export function QuotaRequestDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="ai-invoice-dialog reading-dialog">
         <DialogHeader>
-          <div className="dialog-kicker">IHR PAKET · ZÄHLPUNKTE</div>
           <DialogTitle>Mehr Zählpunkte anfragen</DialogTitle>
           <DialogDescription>LORE prüft Ihre Anfrage und gibt die zusätzlichen Zählpunkte frei. Sie werden hier im Portal benachrichtigt.</DialogDescription>
         </DialogHeader>

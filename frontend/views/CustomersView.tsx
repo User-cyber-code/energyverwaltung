@@ -2,7 +2,7 @@
  * LORE start page: all paying customers at a glance. Opening a customer
  * switches the whole portal (dashboard, contracts, …) to that customer.
  */
-import { Building2, ChevronRight, ClipboardList, KeyRound, Send, UserRound, Users, WalletCards, Zap } from "lucide-react";
+import { ChevronRight, KeyRound, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CustomerSummaryDTO } from "@/shared/domain";
 import { SHOW_PLAN_PRICES } from "@/shared/plans";
@@ -41,7 +41,6 @@ export function CustomersView({
   return (
     <>
       <PageHead
-        eyebrow="LORE SERVICE · ALLE KUNDEN"
         title="Kundenübersicht"
         text="Alle Kunden Ihres Managed Service. Öffnen Sie einen Kunden, um seine Verträge, Zählpunkte und Rechnungen zu betreuen."
         action={
@@ -51,20 +50,19 @@ export function CustomersView({
         }
       />
       <div className="stats">
-        <Stat icon={Building2} label="Kunden" value={String(customers.length)} sub={pendingInvites ? `${pendingInvites} Einladung offen` : "alle aktiv"} tone="blue" />
-        <Stat icon={Zap} label="Zählpunkte betreut" value={String(meters)} sub="über alle Kunden" tone="gold" />
-        <Stat icon={ClipboardList} label="Offene Anträge" value={String(openRequests)} sub="warten auf LORE" tone="violet" />
+        <Stat label="Kunden" value={String(customers.length)} sub={pendingInvites ? `${pendingInvites} Einladung offen` : "alle aktiv"} />
+        <Stat label="Zählpunkte betreut" value={String(meters)} sub="über alle Kunden" />
+        <Stat label="Offene Anträge" value={String(openRequests)} sub="warten auf LORE" />
         {SHOW_PLAN_PRICES ? (
-          <Stat icon={WalletCards} label="Monatlicher Umsatz" value={monthlyRevenue(customers)} sub="aus Abonnements" tone="green" />
+          <Stat label="Monatlicher Umsatz" value={monthlyRevenue(customers)} sub="aus Abonnements" />
         ) : (
-          <Stat icon={Users} label="Benutzerzugänge" value={String(customers.reduce((sum, c) => sum + c.users, 0))} sub="über alle Kunden" tone="green" />
+          <Stat label="Benutzerzugänge" value={String(customers.reduce((sum, c) => sum + c.users, 0))} sub="über alle Kunden" />
         )}
       </div>
       {quotaRequests}
       <section className="panel locations-panel">
         <div className="panel-head">
           <div>
-            <span>KUNDEN</span>
             <h2>Ihre Kunden</h2>
           </div>
           {customers.length > 0 && <button onClick={onCreatePasswordLink}><KeyRound size={15} /> Passwort-Link für {activeCustomer}</button>}
@@ -86,9 +84,6 @@ export function CustomersView({
               onClick={() => onOpenCustomer(customer)}
             >
               <span>
-                <i>
-                  <Building2 size={18} />
-                </i>
                 <span>
                   <strong>{customer.name}</strong>
                   <small>
@@ -98,18 +93,17 @@ export function CustomersView({
                 </span>
               </span>
               {/* Usage against the plan limits (shared/plans.ts). */}
-              <span>
+              <span data-label="Zählpunkte">
                 <strong>
                   {customer.meters} / {customer.maxMeters}
                 </strong>
                 <small>1 Benutzer</small>
               </span>
-              <span>{customer.locations}</span>
-              <span>
+              <span data-label="Standorte">{customer.locations}</span>
+              <span data-label="Offene Anträge">
                 <b className={customer.openChangeRequests ? "risk" : "safe"}>{customer.openChangeRequests}</b>
               </span>
-              <span className="customer-admin">
-                <UserRound size={14} />
+              <span className="customer-admin" data-label="Kunden-Admin">
                 <span>
                   <strong>{customer.admin?.name ?? "—"}</strong>
                   <small className={customer.admin?.status === "Aktiv" ? "" : "pending"}>{customer.admin?.status ?? "kein Admin"}</small>

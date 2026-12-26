@@ -63,7 +63,7 @@ export function EmployeeAccessDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="employee-dialog">
-        <DialogHeader><div className="dialog-kicker">MITARBEITERZUGANG · {userUsage.used} VON {userUsage.max} BENUTZERN</div><DialogTitle>{employee ? "Mitarbeiter und Rechte verwalten" : "Mitarbeiterzugang anlegen"}</DialogTitle><DialogDescription>Login-Daten erfassen und genau festlegen, welche Bereiche sichtbar oder bearbeitbar sind.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{employee ? "Mitarbeiter und Rechte verwalten" : "Mitarbeiterzugang anlegen"}</DialogTitle><DialogDescription>{userUsage.used} von {userUsage.max} Benutzern angelegt. Login-Daten erfassen und genau festlegen, welche Bereiche sichtbar oder bearbeitbar sind.</DialogDescription></DialogHeader>
         <div className="employee-status"><Users /><span><strong>{employee ? "Zugang vorhanden" : freeSeatsLabel(userUsage.max - userUsage.used)}</strong><small>Der Kunden-Admin kann diesen Zugang jederzeit deaktivieren oder Rechte ändern.</small></span><label><input type="checkbox" checked={draft.active} onChange={(event) => update("active", event.target.checked)} /> Aktiv</label></div>
         <div className="edit-form employee-form">
           <label><span>Vorname *</span><input value={draft.firstName} onChange={(event) => update("firstName", event.target.value)} /></label>
@@ -71,7 +71,7 @@ export function EmployeeAccessDialog({
           <label><span>E-Mail-Adresse *</span><input type="email" value={draft.email} onChange={(event) => update("email", event.target.value)} placeholder="mitarbeiter@unternehmen.de" /></label>
           <label><span>Passwort vergeben</span><input type="password" value={draft.password} onChange={(event) => update("password", event.target.value)} placeholder={employee ? "Leer lassen = unverändert" : "Leer lassen = Einladung per E-Mail"} /></label>
         </div>
-        <div className="rights-editor"><div><span>ZUGRIFFSRECHTE</span><strong>Was darf der Mitarbeiter sehen und bearbeiten?</strong></div>{RIGHT_LABELS.map((right) => <label key={right.key}><input type="checkbox" checked={draft.rights[right.key]} onChange={(event) => update("rights", { ...draft.rights, [right.key]: event.target.checked })} /><span><strong>{right.label}</strong><small>{right.text}</small></span></label>)}</div>
+        <div className="rights-editor"><div><strong>Was darf der Mitarbeiter sehen und bearbeiten?</strong></div>{RIGHT_LABELS.map((right) => <label key={right.key}><input type="checkbox" checked={draft.rights[right.key]} onChange={(event) => update("rights", { ...draft.rights, [right.key]: event.target.checked })} /><span><strong>{right.label}</strong><small>{right.text}</small></span></label>)}</div>
         <div className="editor-footer"><span>Passwörter werden ausschließlich verschlüsselt (gehasht) gespeichert.</span><div><button className="cancel-action" onClick={onClose}>Abbrechen</button><button className="primary" onClick={save}><CheckCircle2 size={16} /> Zugang speichern</button></div></div>
       </DialogContent>
     </Dialog>

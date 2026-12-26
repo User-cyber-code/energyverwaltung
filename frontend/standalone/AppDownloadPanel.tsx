@@ -32,7 +32,6 @@ export function AppDownloadPanel({ links }: { links: AppDownloadLinks }) {
   return (
     <main className="standalone-page">
       <section className="panel standalone-card">
-        <div className="dialog-kicker">LORE ENERGY CONTROL · APP</div>
         <h2>Energieportal als App</h2>
         <p>Alle Verträge, Zählpunkte und Rechnungen auf dem Smartphone – mit denselben Daten wie im Browser.</p>
 
