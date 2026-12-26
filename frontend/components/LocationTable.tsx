@@ -1,6 +1,8 @@
 /** Table of locations used on the dashboard and on the locations page. */
 import { Pencil, Users } from "lucide-react";
 import type { ContractDTO, LocationDTO } from "@/shared/domain";
+import { buildingKindFor } from "../buildings";
+import { Building } from "./Building";
 
 /** Location table used on the dashboard and the locations page. */
 export function LocationTable({
@@ -30,7 +32,8 @@ export function LocationTable({
       </div>
       {rows.map((l) => (
         <div className="location-row" key={l.id}>
-          <span>
+          <span className="location-name">
+            <Building kind={buildingKindFor(l)} />
             <span>
               <strong>{l.name}</strong>
               <small>{l.address}</small>

@@ -1,5 +1,5 @@
-/** Top bar: mobile menu, search, access switch (LORE and demo) and notifications. */
-import { Bell, LockKeyhole, Menu } from "lucide-react";
+/** Top bar: search, access switch (LORE and demo) and notifications. */
+import { Bell, LockKeyhole } from "lucide-react";
 import type { AccessMode } from "@/shared/domain";
 import { AccessModeOptions } from "../components/AccessModeOptions";
 import { showMessage } from "../components/Messages";
@@ -12,7 +12,6 @@ export function Topbar({
   onQueryChange,
   hits,
   onSelectHit,
-  onToggleMenu,
   accessMode,
   showAccessSwitch,
   onAccessChange,
@@ -22,7 +21,6 @@ export function Topbar({
   onQueryChange: (query: string) => void;
   hits: SearchHit[];
   onSelectHit: (hit: SearchHit) => void;
-  onToggleMenu: () => void;
   accessMode: AccessMode;
   /** Only LORE staff and the demo can switch; customers have one fixed role. */
   showAccessSwitch: boolean;
@@ -32,9 +30,6 @@ export function Topbar({
 }) {
   return (
     <header className="topbar">
-      <button className="mobile-menu" onClick={onToggleMenu} aria-label="Menü">
-        <Menu />
-      </button>
       <SearchBox query={query} hits={hits} onQueryChange={onQueryChange} onSelect={onSelectHit} />
       {showAccessSwitch && (
         <div className="access-switch" aria-label="Ansicht">

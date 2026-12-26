@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#17424b",
 };
 
 /** Root HTML layout (German language, global styles, favicon, app manifest). */

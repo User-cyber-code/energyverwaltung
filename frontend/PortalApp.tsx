@@ -45,6 +45,7 @@ import { RequestQuestionDialog } from "./dialogs/RequestQuestionDialog";
 import { RecordEditorDialog, type Draft, type EditorTarget } from "./dialogs/RecordEditorDialog";
 import { usePortal } from "./hooks/usePortal";
 import { Sidebar } from "./layout/Sidebar";
+import { TabBar } from "./layout/TabBar";
 import { Topbar } from "./layout/Topbar";
 import { ALL_YEARS } from "@/shared/invoiceYears";
 import { LOCATION_FIELDS } from "@/shared/recordFields";
@@ -447,7 +448,6 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           onQueryChange={setQuery}
           hits={hits}
           onSelectHit={openHit}
-          onToggleMenu={() => setMobileMenu(!mobileMenu)}
           accessMode={session.accessMode}
           showAccessSwitch={session.canSwitchView}
           onAccessChange={onTopbarAccess}
@@ -581,6 +581,12 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           )}
         </div>
       </section>
+      <TabBar
+        view={activeView}
+        onNavigate={switchView}
+        onPhoto={canUpload ? () => recordReading() : undefined}
+        onToggleMenu={() => setMobileMenu(!mobileMenu)}
+      />
 
       <ContractDetailDialog
         contract={selected}

@@ -4,9 +4,10 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Brand } from "../components/Brand";
+import { Building } from "../components/Building";
 import { LegalLinks } from "./LegalLinks";
 
-/** The lettering above the page's own content, centred on a plain background. */
+/** The page's own content on one side, two houses at night on the other (above it on a phone). */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="login-page">
@@ -14,6 +15,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <Brand />
         {children}
         <LegalLinks />
+      </div>
+      <div className="login-scene" aria-hidden="true">
+        <Building kind="towers" />
+        <Building kind="residence" />
       </div>
     </main>
   );

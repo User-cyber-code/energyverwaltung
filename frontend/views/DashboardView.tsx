@@ -1,8 +1,9 @@
-/** Start page: key figures, consumption chart, deadlines and location overview of one customer. */
+/** Start page of one customer: street of locations, deadlines, consumption, key figures and location table. */
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import type { ContractDTO, DashboardDTO, LocationDTO } from "@/shared/domain";
+import type { ConsumptionPointDTO, ContractDTO, DashboardDTO, LocationDTO } from "@/shared/domain";
 import { Deadline } from "../components/Deadline";
+import { LocationStreet } from "../components/LocationStreet";
 import { LocationTable } from "../components/LocationTable";
 import { PageHead } from "../components/PageHead";
 import { Stat } from "../components/Stat";
@@ -20,34 +21,28 @@ export function greetingFor(name: string): string {
   return `${greeting}, ${name}.`;
 }
 
-/** Chart area in SVG units; the line keeps a margin at the top for the highest month. */
-const CHART_WIDTH = 600;
-const CHART_HEIGHT = 170;
-const CHART_TOP_MARGIN = 24;
-
 const kwhFormat = new Intl.NumberFormat("de-DE");
 
-/**
- * Turns monthly values into a smooth SVG line (Catmull-Rom curve as cubic
- * Béziers). The highest month touches the top margin, zero the bottom.
- */
-function chartLine(values: number[]): string {
-  const max = Math.max(...values, 1);
-  const points = values.map((value, index) => ({
-    x: values.length > 1 ? (index / (values.length - 1)) * CHART_WIDTH : 0,
-    y: CHART_HEIGHT - (value / max) * (CHART_HEIGHT - CHART_TOP_MARGIN),
-  }));
-  return points
-    .map((point, index) => {
-      if (index === 0) return `M${point.x} ${point.y}`;
-      const before = points[index - 2] ?? points[index - 1];
-      const previous = points[index - 1];
-      const after = points[index + 1] ?? point;
-      const c1 = { x: previous.x + (point.x - before.x) / 6, y: previous.y + (point.y - before.y) / 6 };
-      const c2 = { x: point.x - (after.x - previous.x) / 6, y: point.y - (after.y - previous.y) / 6 };
-      return `C${c1.x} ${c1.y},${c2.x} ${c2.y},${point.x} ${point.y}`;
-    })
-    .join(" ");
+/** One sentence about the locations whose next deadline is 30 days away or closer. */
+function urgentLabel(rows: LocationDTO[]): string {
+  const urgent = rows.filter((location) => location.risk).length;
+  if (urgent === 0) return "In den nächsten 30 Tagen steht keine Frist an.";
+  return `${urgent === 1 ? "1 Standort hat" : `${urgent} Standorte haben`} in den nächsten 30 Tagen eine Frist.`;
+}
+
+/** Consumption per month as bars; the highest month fills the height, the latest one is highlighted. */
+function ConsumptionBars({ months }: { months: ConsumptionPointDTO[] }) {
+  const highest = Math.max(...months.map((month) => month.kwh), 1);
+  return (
+    <div className="chart">
+      {months.map((month, index) => (
+        <div key={`${month.label}-${index}`} title={`${month.label}: ${kwhFormat.format(month.kwh)} kWh`}>
+          <i style={{ height: `${(month.kwh / highest) * 100}%` }} />
+          <span>{month.label}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Dashboard with key figures, chart, deadlines and locations – all calculated from the contracts. */
@@ -71,7 +66,6 @@ export function DashboardView({
   const [range, setRange] = useState<"six" | "year">("six");
   const series = range === "six" ? figures.lastSixMonths : figures.thisYear;
   const total = series.reduce((sum, month) => sum + month.kwh, 0);
-  const line = chartLine(series.map((month) => month.kwh));
   const electricity = contracts.filter((c) => c.type !== "Gas").length;
 
   /** Opens the contract behind a deadline. */
@@ -82,70 +76,22 @@ export function DashboardView({
 
   return (
     <>
-      <PageHead        title={title}
-        text={`${todayLabel()} · Ihr Energieportfolio auf einen Blick.`}
-        action={
-          <button className="primary" onClick={() => go("Verträge")}>
-            Optimierung ansehen
-          </button>
-        }
-      />
-      <div className="stats">
-        <Stat onClick={() => go("Standorte")} label="Standorte" value={String(rows.length)} sub="Objekte im Portfolio" />
-        <Stat
-          onClick={() => go("Zählpunkte")}
-          label="Zählpunkte"
-          value={String(contracts.length)}
-          sub={`${electricity} Strom · ${contracts.length - electricity} Gas`}
+      <section className="street-hero">
+        <PageHead
+          title={title}
+          text={`${todayLabel()}. ${urgentLabel(rows)}`}
+          action={
+            <button className="primary" onClick={() => go("Verträge")}>
+              Optimierung ansehen
+            </button>
+          }
         />
-        <Stat
-          onClick={() => go("Verträge")}
-          label="Aktive Verträge"
-          value={String(figures.runningContracts)}
-          sub={`${contracts.filter((c) => c.status === "Klärfall").length} in Klärung`}
-        />
-        <Stat
-          onClick={() => go("Verträge")}
-          label="Monatliche Fixkosten"
-          value={figures.monthlyCost}
-          sub={figures.contractsWithoutCost > 0 ? `${figures.contractsWithoutCost} Abschläge noch offen` : "Summe der Abschläge"}
-        />
-      </div>
+        {rows.length > 0 && <LocationStreet locations={rows} onOpen={() => go("Standorte")} />}
+      </section>
       <div className="dashboard-grid">
-        <section className="panel consumption">
-          <div className="panel-head">
-            <div>
-              <h2>Portfolioentwicklung</h2>
-            </div>
-            <select value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
-              <option value="six">Letzte 6 Monate</option>
-              <option value="year">Dieses Jahr</option>
-            </select>
-          </div>
-          <div className="chart-meta">
-            <b>{kwhFormat.format(total)} kWh</b>
-            <span>Gesamtverbrauch</span>
-            <strong title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung</strong>
-          </div>
-          <div className="chart">
-            <div className="gridlines" />
-            <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} preserveAspectRatio="none">
-              {/* Colours and line width: .chart-area and .chart-line in globals.css. */}
-              <path className="chart-area" d={`${line} L${CHART_WIDTH} ${CHART_HEIGHT} L0 ${CHART_HEIGHT}Z`} />
-              <path className="chart-line" d={line} />
-            </svg>
-            <div className="months">
-              {series.map((month, index) => (
-                <span key={`${month.label}-${index}`}>{month.label}</span>
-              ))}
-            </div>
-          </div>
-        </section>
         <section className="panel deadlines">
           <div className="panel-head">
-            <div>
-              <h2>Fristen & Handlungsbedarf</h2>
-            </div>
+            <h2>Was jetzt ansteht</h2>
             <button onClick={() => go("Verträge")}>Alle anzeigen</button>
           </div>
           {figures.deadlines.map((deadline) => (
@@ -154,11 +100,47 @@ export function DashboardView({
               onClick={() => openDeadline(deadline.contractId)}
               color={deadline.tone}
               days={String(deadline.days)}
-              title={deadline.title}
-              site={`${deadline.site} · ${deadline.type} · ${deadline.date}`}
+              title={`${deadline.title} am ${deadline.date}`}
+              site={`${deadline.site}, ${deadline.type}`}
             />
           ))}
           {figures.deadlines.length === 0 && <p className="empty-note">Keine anstehenden Fristen.</p>}
+        </section>
+        <section className="panel consumption">
+          <div className="panel-head">
+            <h2>Verbrauch</h2>
+            <select aria-label="Zeitraum" value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
+              <option value="six">Letzte 6 Monate</option>
+              <option value="year">Dieses Jahr</option>
+            </select>
+          </div>
+          <div className="chart-meta">
+            <b>{kwhFormat.format(total)} kWh</b>
+            <span title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung aus den Verträgen</span>
+          </div>
+          <ConsumptionBars months={series} />
+        </section>
+        <section className="panel portfolio">
+          <h2>Ihr Portfolio</h2>
+          <Stat
+            onClick={() => go("Verträge")}
+            label="Monatliche Fixkosten"
+            value={figures.monthlyCost}
+            sub={figures.contractsWithoutCost > 0 ? `${figures.contractsWithoutCost} Abschläge noch offen` : "Summe der Abschläge"}
+          />
+          <Stat onClick={() => go("Standorte")} label="Standorte" value={String(rows.length)} sub="Objekte im Portfolio" />
+          <Stat
+            onClick={() => go("Zählpunkte")}
+            label="Zählpunkte"
+            value={String(contracts.length)}
+            sub={`${electricity} Strom, ${contracts.length - electricity} Gas`}
+          />
+          <Stat
+            onClick={() => go("Verträge")}
+            label="Aktive Verträge"
+            value={String(figures.runningContracts)}
+            sub={`${contracts.filter((c) => c.status === "Klärfall").length} in Klärung`}
+          />
         </section>
       </div>
       <section className="panel locations-panel">
