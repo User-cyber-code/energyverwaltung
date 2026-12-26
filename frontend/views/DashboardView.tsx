@@ -1,9 +1,8 @@
-/** Start page of one customer: street of locations, deadlines, consumption, key figures and location table. */
+/** Start page of one customer: key figures, open decisions with the contract beside them, consumption and location table. */
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { ConsumptionPointDTO, ContractDTO, DashboardDTO, LocationDTO } from "@/shared/domain";
-import { Deadline } from "../components/Deadline";
-import { LocationStreet } from "../components/LocationStreet";
+import { DecisionDesk } from "../components/DecisionDesk";
 import { LocationTable } from "../components/LocationTable";
 import { PageHead } from "../components/PageHead";
 import { Stat } from "../components/Stat";
@@ -68,60 +67,19 @@ export function DashboardView({
   const total = series.reduce((sum, month) => sum + month.kwh, 0);
   const electricity = contracts.filter((c) => c.type !== "Gas").length;
 
-  /** Opens the contract behind a deadline. */
-  const openDeadline = (contractId: number) => {
-    const contract = contracts.find((c) => c.id === contractId);
-    if (contract) onOpen(contract);
-  };
-
   return (
     <>
-      <section className="street-hero">
-        <PageHead
-          title={title}
-          text={`${todayLabel()}. ${urgentLabel(rows)}`}
-          action={
-            <button className="primary" onClick={() => go("Verträge")}>
-              Optimierung ansehen
-            </button>
-          }
-        />
-        {rows.length > 0 && <LocationStreet locations={rows} onOpen={() => go("Standorte")} />}
-      </section>
-      <div className="dashboard-grid">
-        <section className="panel deadlines">
-          <div className="panel-head">
-            <h2>Was jetzt ansteht</h2>
-            <button onClick={() => go("Verträge")}>Alle anzeigen</button>
-          </div>
-          {figures.deadlines.map((deadline) => (
-            <Deadline
-              key={deadline.contractId}
-              onClick={() => openDeadline(deadline.contractId)}
-              color={deadline.tone}
-              days={String(deadline.days)}
-              title={`${deadline.title} am ${deadline.date}`}
-              site={`${deadline.site}, ${deadline.type}`}
-            />
-          ))}
-          {figures.deadlines.length === 0 && <p className="empty-note">Keine anstehenden Fristen.</p>}
-        </section>
-        <section className="panel consumption">
-          <div className="panel-head">
-            <h2>Verbrauch</h2>
-            <select aria-label="Zeitraum" value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
-              <option value="six">Letzte 6 Monate</option>
-              <option value="year">Dieses Jahr</option>
-            </select>
-          </div>
-          <div className="chart-meta">
-            <b>{kwhFormat.format(total)} kWh</b>
-            <span title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung aus den Verträgen</span>
-          </div>
-          <ConsumptionBars months={series} />
-        </section>
-        <section className="panel portfolio">
-          <h2>Ihr Portfolio</h2>
+      <PageHead
+        title={title}
+        text={`${todayLabel()}. ${urgentLabel(rows)}`}
+        action={
+          <button className="primary" onClick={() => go("Verträge")}>
+            Optimierung ansehen
+          </button>
+        }
+      />
+      <div className="panel desk-panel">
+        <div className="stats">
           <Stat
             onClick={() => go("Verträge")}
             label="Monatliche Fixkosten"
@@ -141,8 +99,23 @@ export function DashboardView({
             value={String(figures.runningContracts)}
             sub={`${contracts.filter((c) => c.status === "Klärfall").length} in Klärung`}
           />
-        </section>
+        </div>
+        <DecisionDesk deadlines={figures.deadlines} contracts={contracts} onOpen={onOpen} onShowAll={() => go("Verträge")} />
       </div>
+      <section className="panel consumption">
+        <div className="panel-head">
+          <h2>Verbrauch</h2>
+          <select aria-label="Zeitraum" value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
+            <option value="six">Letzte 6 Monate</option>
+            <option value="year">Dieses Jahr</option>
+          </select>
+        </div>
+        <div className="chart-meta">
+          <b>{kwhFormat.format(total)} kWh</b>
+          <span title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung aus den Verträgen</span>
+        </div>
+        <ConsumptionBars months={series} />
+      </section>
       <section className="panel locations-panel">
         <div className="panel-head">
           <div>

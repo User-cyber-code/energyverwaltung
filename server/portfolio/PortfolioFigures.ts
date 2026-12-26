@@ -44,7 +44,7 @@ const RED_DAYS = 30;
 const AMBER_DAYS = 90;
 
 /** How many deadlines the dashboard lists. */
-const DASHBOARD_DEADLINES = 3;
+const DASHBOARD_DEADLINES = 5;
 
 const euro = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 

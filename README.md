@@ -113,7 +113,7 @@ server/
 tests/               Vitest
 components/ui, vendor   unchanged from the demo
 app/globals.css  the whole look in one file: colours, sizes and radii as variables at the top
-frontend/buildings.ts, components/Building.tsx   which house is drawn for a location, and the drawings (inline SVG)
+frontend/components/DecisionDesk.tsx   the dashboard's centre: open deadlines, the chosen contract beside them
 app/fonts/       typeface Geist with its licence (served by the portal itself, no request to a font service)
 ```
 

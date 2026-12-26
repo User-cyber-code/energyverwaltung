@@ -275,7 +275,7 @@ export type DashboardDTO = {
   contractsWithoutCost: number;
   lastSixMonths: ConsumptionPointDTO[];
   thisYear: ConsumptionPointDTO[];
-  /** The next three deadlines, soonest first. */
+  /** The next five deadlines, soonest first. */
   deadlines: DeadlineDTO[];
 };
 

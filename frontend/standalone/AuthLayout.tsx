@@ -2,12 +2,11 @@
 
 /** Shared look of the pages before the portal: sign-in and invitation (styles `.login-*`). */
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Camera, CalendarClock, Eye, EyeOff, ReceiptText } from "lucide-react";
 import { Brand } from "../components/Brand";
-import { Building } from "../components/Building";
 import { LegalLinks } from "./LegalLinks";
 
-/** The page's own content on one side, two houses at night on the other (above it on a phone). */
+/** The page's own content on one side, what the portal does on the other (missing on a phone). */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="login-page">
@@ -16,10 +15,14 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         {children}
         <LegalLinks />
       </div>
-      <div className="login-scene" aria-hidden="true">
-        <Building kind="towers" />
-        <Building kind="residence" />
-      </div>
+      <aside className="login-about">
+        <p>Alle Energieverträge Ihrer Standorte an einem Ort.</p>
+        <ul>
+          <li><CalendarClock size={22} /> Kündigungsfristen und Vertragsenden rechtzeitig sehen</li>
+          <li><Camera size={22} /> Zählerstände mit einem Foto erfassen</li>
+          <li><ReceiptText size={22} /> Rechnungen hochladen und prüfen lassen</li>
+        </ul>
+      </aside>
     </main>
   );
 }

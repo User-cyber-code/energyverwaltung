@@ -1,4 +1,4 @@
-/** Clickable key figure; several of them form a strip (".contract-stats") or a list (".portfolio"). */
+/** Clickable key figure; several of them form a strip (".stats"). */
 export function Stat({
   label,
   value,

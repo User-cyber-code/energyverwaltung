@@ -92,14 +92,16 @@ describe("dashboard figures", () => {
     expect(figures.lastSixMonths.map((month) => month.label)).toEqual(["Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]);
   });
 
-  it("lists the next three deadlines, soonest first, coloured by urgency", () => {
+  it("lists the next five deadlines, soonest first, coloured by urgency", () => {
     const figures = dashboardFigures(
       [
         contract({ id: 1, site: "A", cancellation: "31.12.2026" }), // 10 days → red
         contract({ id: 2, site: "B", cancellation: "31.01.2027" }), // 41 days → amber
         contract({ id: 3, site: "C", cancellation: "30.09.2026", end: "28.02.2027" }), // notice missed → contract end
-        contract({ id: 4, site: "D", cancellation: "31.12.2027" }), // 375 days → not in the top three
+        contract({ id: 4, site: "D", cancellation: "31.12.2027" }), // 375 days → last of the five
         contract({ id: 5, site: "E", cancellation: "01.01.2026", end: "01.02.2026" }), // everything in the past
+        contract({ id: 6, site: "F", cancellation: "31.03.2027" }), // 100 days → blue
+        contract({ id: 7, site: "G", cancellation: "31.12.2028" }), // not in the top five
       ],
       TODAY,
     );
@@ -107,6 +109,8 @@ describe("dashboard figures", () => {
       ["A", "Kündigungsfrist", 10, "red"],
       ["B", "Kündigungsfrist", 41, "amber"],
       ["C", "Vertragsende", 69, "amber"],
+      ["F", "Kündigungsfrist", 100, "blue"],
+      ["D", "Kündigungsfrist", 375, "blue"],
     ]);
   });
 
