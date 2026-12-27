@@ -1,6 +1,7 @@
 /** Arithmetic of the map (frontend/components/map/projection.ts) and the groups beside it (frontend/siteGroups.ts). */
 import { describe, expect, it } from "vitest";
-import { fitPoints, labelSides, toScreen } from "@/frontend/components/map/projection";
+import { fitPoints, labelSides, placeTowns, separateLights, toScreen } from "@/frontend/components/map/projection";
+import { cornersOf } from "@/frontend/components/map/outlines";
 import { groupSites, UNKNOWN_PLACE } from "@/frontend/siteGroups";
 import type { LocationDTO } from "@/shared/domain";
 import { locateAddress, type MapPoint, type Place } from "@/shared/places";
@@ -29,6 +30,28 @@ describe("map view", () => {
     const [x, y] = toScreen(BERLIN, view);
     expect(x).toBeCloseTo(750);
     expect(y).toBeCloseTo(250);
+  });
+
+  it("shows a whole country", () => {
+    const [[west, north], [east, south]] = cornersOf(["DE"]);
+    expect([west, north, east, south].map(Math.round)).toEqual([6, 55, 15, 47]);
+    expect(cornersOf(["XX"])).toEqual([]);
+  });
+
+  it("names the important towns first and leaves out those without room", () => {
+    const area = { left: 0, right: 400, top: 0, bottom: 200 };
+    const light = { left: 190, right: 210, top: 90, bottom: 110 };
+    const towns = [{ name: "Gross", x: 100, y: 50 }, { name: "Klein", x: 103, y: 52 }, { name: "Verdeckt", x: 200, y: 100 }, { name: "Rand", x: 390, y: 150 }].map((town) => ({ ...town, abroad: false }));
+    expect(placeTowns(towns, [light], area).map(({ name, side }) => [name, side])).toEqual([["Gross", "right"], ["Rand", "left"]]);
+  });
+
+  it("moves lights of neighbouring towns apart, also on the same spot", () => {
+    const light = (x: number, y: number) => ({ radius: 10, position: [x, y] as [number, number] });
+    const [first, second, third] = separateLights([light(100, 100), light(104, 100), light(100, 100)]).map(({ position }) => position);
+    expect(first).toEqual([100, 100]);
+    expect(second).toEqual([134, 100]);
+    expect(Math.hypot(third[0] - 100, third[1] - 100)).toBeGreaterThan(33);
+    expect(Math.hypot(third[0] - 134, third[1] - 100)).toBeGreaterThan(33);
   });
 
   it("puts a city name on the other side or hides it if there is no room", () => {

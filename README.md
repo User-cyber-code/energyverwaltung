@@ -116,6 +116,7 @@ app/globals.css  the whole look in one file: colours, sizes and radii as variabl
 frontend/components/PortfolioMap.tsx   head of the dashboard: map with one light per city, choice of a country
 frontend/components/map/   the map itself; europe.json is written by scripts/build-map.mjs (Natural Earth, public domain)
 shared/places.ts   finds city and country from the address text, without an outside service
+shared/cities.ts   the known cities; add a line here to know another town exactly
 app/fonts/       typeface Figtree with its licence (served by the portal itself, no request to a font service)
 ```
 

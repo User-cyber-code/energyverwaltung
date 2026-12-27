@@ -1,6 +1,6 @@
 /** Finding city, country and map position from the address text (shared/places.ts). */
 import { describe, expect, it } from "vitest";
-import { countryName, inCountry, locateAddress, placesOfSites } from "@/shared/places";
+import { countryName, inCountry, locateAddress, placesOfSites, TOWNS } from "@/shared/places";
 import type { ContractDTO, LocationDTO } from "@/shared/domain";
 
 /** "DE München" for a found address, null otherwise. */
@@ -24,9 +24,24 @@ describe("finding the place of an address", () => {
   });
 
   it("places other German towns by their postcode", () => {
-    const place = locateAddress("Hannoversche Straße 87, 34266 Niestetal")!;
-    expect(place).toMatchObject({ country: "DE", city: "Niestetal" });
-    expect(place.at![0]).toBeCloseTo(9.45, 0); // close to Kassel
+    const [first, second] = [locateAddress("Hauptstraße 1, 34134 Musterdorf")!, locateAddress("Hauptstraße 1, 34134 Beispielstadt")!];
+    expect(first).toMatchObject({ country: "DE", city: "Musterdorf" });
+    expect(first.at![0]).toBeCloseTo(9.45, 0); // close to Kassel
+    expect(first.at).not.toEqual(second.at); // two towns of one region do not cover each other
+  });
+
+  it("knows smaller towns and tells towns of the same name apart by the postcode", () => {
+    expect(found("Biegenstraße 10, 35037 Marburg")).toBe("DE Marburg");
+    expect(found("Am Hof 3, 34117 Kassel")).toBe("DE Kassel");
+    expect(found("Logenstraße 2, 15230 Frankfurt (Oder)")).toBe("DE Frankfurt (Oder)");
+    expect(found("Zeil 1, 60313 Frankfurt")).toBe("DE Frankfurt");
+    expect(found("Zeil 1, Frankfurt")).toBe("DE Frankfurt");
+  });
+
+  it("places every listed German town inside Germany and lists none twice", () => {
+    const german = TOWNS.filter((town) => town.country === "DE");
+    expect(new Set(german.map((town) => town.name)).size).toBe(german.length);
+    for (const { name, at: [lon, lat] } of german) expect(lon > 5.9 && lon < 15.05 && lat > 47.3 && lat < 55, name).toBe(true);
   });
 
   it("recognises other countries by city, name or postcode letters", () => {

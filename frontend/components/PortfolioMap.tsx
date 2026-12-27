@@ -1,22 +1,23 @@
 /** Head of the dashboard: how many locations in which countries, the choice of a country and the map with one light per city. */
-import type { LocationDTO } from "@/shared/domain";
-import { inCountry, type Place } from "@/shared/places";
+import type { ContractDTO, LocationDTO } from "@/shared/domain";
+import { inCountry, locateAddress, type Place } from "@/shared/places";
 import { countriesOf, monthlyCost, type SiteGroup } from "../siteGroups";
 import { EuropeMap, type MapLight } from "./map/EuropeMap";
+import { cornersOf } from "./map/outlines";
 import type { Margins, Size } from "./map/projection";
 
 const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
-/** Shown while no location has a position: the middle of Germany. */
-const DEFAULT_FOCUS = [[6, 47.5], [15, 54.5]] as const;
-/** Closest zoom for the whole portfolio and for one chosen country or city. */
-const OVERVIEW_SCALE = 2.4;
-const CHOSEN_SCALE = 3.2;
+/** Shown while no location has a position. */
+const DEFAULT_COUNTRY = "DE";
+/** Closest zoom, for whole countries and for one chosen city. */
+const COUNTRY_SCALE = 5;
+const CITY_SCALE = 9;
 
 /** The text stands beside the map, or above it where the map is narrow (same width as in globals.css). */
 function roomForText({ width }: Size): Margins {
-  if (width <= 876) return { left: 44, right: 92, top: 150, bottom: 96 };
-  return { left: Math.max(32, (width - 1256) / 2) + 390, right: 110, top: 44, bottom: 44 };
+  if (width <= 876) return { left: 20, right: 20, top: 146, bottom: 84 };
+  return { left: Math.max(32, (width - 1256) / 2) + 390, right: 40, top: 28, bottom: 24 };
 }
 
 /** "1 Standort" or "8 Standorte". */
@@ -28,8 +29,29 @@ function whereLabel(countries: string[]): string {
   return countries.length === 1 ? inCountry(countries[0]) : `in ${countries.length} Ländern`;
 }
 
-export function PortfolioMap({ sites, places, groups, chosen, intro, onChoose, onOpenSites }: {
+/** What lies in one city. */
+type CityOnMap = { place: Place; sites: LocationDTO[] };
+
+/** The cities with a light: where the locations are, and where their contracts deliver to (a chain has contracts in several cities). */
+function citiesOnMap(sites: LocationDTO[], contracts: ContractDTO[], places: Map<string, Place>): CityOnMap[] {
+  const cities = new Map<string, CityOnMap>();
+  const add = (site: LocationDTO, place: Place | null | undefined) => {
+    if (!place?.at) return;
+    const key = `${place.country} ${place.city}`;
+    const city = cities.get(key) ?? { place, sites: [] };
+    if (!city.sites.includes(site)) city.sites.push(site);
+    cities.set(key, city);
+  };
+  for (const site of sites) {
+    add(site, places.get(site.name));
+    for (const contract of contracts) if (contract.site === site.name) add(site, locateAddress(contract.address));
+  }
+  return [...cities.values()];
+}
+
+export function PortfolioMap({ sites, contracts, places, groups, chosen, intro, onChoose, onOpenSites }: {
   sites: LocationDTO[];
+  contracts: ContractDTO[];
   places: Map<string, Place>;
   /** Countries, or cities within one country (siteGroups.ts). */
   groups: SiteGroup[];
@@ -45,26 +67,22 @@ export function PortfolioMap({ sites, places, groups, chosen, intro, onChoose, o
   const countries = countriesOf(sites, places);
 
   /** One light per city, its area follows the monthly cost. */
-  const cities = new Map<string, { place: Place; sites: LocationDTO[] }>();
-  for (const site of sites) {
-    const place = places.get(site.name);
-    if (!place?.at) continue;
-    const key = `${place.country} ${place.city}`;
-    cities.set(key, { place, sites: [...(cities.get(key)?.sites ?? []), site] });
-  }
-  const lights: MapLight[] = [...cities.values()].map(({ place, sites: here }) => ({
+  const lights: MapLight[] = citiesOnMap(sites, contracts, places).map(({ place, sites: here }) => ({
     city: place.city,
+    country: place.country,
     at: place.at!,
-    radius: Math.min(5 + Math.sqrt(monthlyCost(here)) / 11, 16),
+    radius: Math.min(6 + Math.sqrt(monthlyCost(here)) / 14, 13),
     urgent: here.some((site) => site.risk),
     away: !here.some((site) => inView.includes(site)),
     description: `${place.city}: ${here.map((site) => site.name).join(", ")}, ${euro.format(monthlyCost(here))} im Monat`,
     onClick: () => onOpenSites(here),
   })).sort((a, b) => b.radius - a.radius);
 
-  const focus = lights.filter((light) => !light.away).map((light) => light.at);
   const litCountries = countriesOf(inView, places);
-  const lit = Object.fromEntries(countries.map((code) => [code, code === litCountries[0] ? "main" : "more"] as const));
+  const lit = Object.fromEntries((countries.length ? countries : [DEFAULT_COUNTRY]).map((code) => [code, code === (litCountries[0] ?? DEFAULT_COUNTRY) ? "main" : "more"] as const));
+  /** Whole countries are always shown completely; only a chosen city (choice within one country) is brought closer. */
+  const chosenCity = chosen && countries.length === 1 ? lights.filter((light) => !light.away).map((light) => light.at) : [];
+  const focus = chosenCity.length ? chosenCity : cornersOf(litCountries.length ? litCountries : Object.keys(lit));
 
   /** One entry of the choice; `label` null stands for everything. */
   const choice = (label: string | null, text: string, members: LocationDTO[]) => (
@@ -77,7 +95,7 @@ export function PortfolioMap({ sites, places, groups, chosen, intro, onChoose, o
 
   return (
     <section className="atlas">
-      <EuropeMap focus={focus.length ? focus : [...DEFAULT_FOCUS]} margins={roomForText} maxScale={chosen ? CHOSEN_SCALE : OVERVIEW_SCALE} lit={lit} lights={lights} />
+      <EuropeMap focus={focus} margins={roomForText} maxScale={chosenCity.length ? CITY_SCALE : COUNTRY_SCALE} lit={lit} lights={lights} showTowns />
       <div className="atlas-text">
         <h1>
           {siteCount(sites.length)}

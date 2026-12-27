@@ -390,15 +390,19 @@ html.in-native-app .install-app { display: none; }
 .icon-btn i { position: absolute; top: 9px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 /* ── Map ── */
-.atlas { position: relative; height: 500px; overflow: hidden; color: #fff; }
+.atlas { position: relative; height: clamp(540px, 70vh, 680px); overflow: hidden; color: #fff; }
 .map { position: absolute; inset: 0; overflow: hidden; background: var(--night); }
 .map svg { display: block; width: 100%; height: 100%; }
 /* Land and lights move with the same timing, so the lights stay on their cities. */
-.map-land, .map-light { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s; }
+.map-land, .map-light, .map-town { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s; }
 .map path { fill: var(--land); stroke: var(--night); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: fill 0.25s; }
 .map path.more { fill: var(--land-lit); }
 .map path.main { fill: var(--land-main); }
 .map circle { fill: var(--accent); opacity: 0.75; }
+/* Other towns: orientation only, quieter than the lights */
+.map .map-town circle { fill: #fff; opacity: 0.55; }
+.map-town text { fill: #f3dcd2; font-size: 12px; font-weight: 500; paint-order: stroke; stroke: rgb(36 17 28 / 0.35); stroke-width: 2px; }
+.map-town.abroad { opacity: 0.6; }
 .map-light { position: absolute; top: 0; left: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 /* The light itself, with a thin ring; the ring is white while a deadline is close. */
 .map-light i { position: absolute; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--land-main), 0 0 0 5px var(--accent); transform: translate(-50%, -50%); transition: box-shadow 0.15s; }
@@ -889,7 +893,7 @@ html.in-native-app .install-app { display: none; }
 /* ── Tablet ── */
 @media (max-width: 1100px) {
   /* The map stands below the headline, the choice lies over its lower edge as one row. */
-  .atlas { height: 520px; }
+  .atlas { height: 620px; }
   .atlas::before { background: linear-gradient(var(--night) 90px, transparent 210px), linear-gradient(0deg, var(--night), transparent 110px); }
   .atlas-text { width: 100%; padding: 12px 0 20px; }
   .atlas-text > :is(h1, p) { padding: 0 32px; }
@@ -925,7 +929,7 @@ html.in-native-app .install-app { display: none; }
   .access-switch { display: none; }
   .content, .sheet { padding: 24px 16px 108px; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; }
   .content:has(> .atlas) > :is(.view-notice, .quota-notice) { margin-inline: 16px; }
-  .atlas { height: 500px; }
+  .atlas { height: 590px; }
   .atlas h1 { font-size: 31px; }
   .atlas-text > :is(h1, p), .site-groups { padding-inline: 16px; }
   .deadlines button { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; }

@@ -2,10 +2,11 @@
  * Finds the city, the country and the position on the map from a plain address text.
  *
  * Works without any outside service, so no customer address leaves the portal:
- * known cities are listed below, every other German address is placed by the
- * first two digits of its postcode (accurate to about 30 km). Addresses that
+ * known cities are listed in cities.ts, every other German address is placed by
+ * the first two digits of its postcode (accurate to about 30 km). Addresses that
  * match nothing stay without a position; the portal then lists them without a light.
  */
+import { CITIES } from "./cities";
 import type { ContractDTO, LocationDTO } from "./domain";
 
 /** Longitude and latitude in degrees. */
@@ -18,52 +19,6 @@ export type Place = {
   city: string;
   /** Null if only the country is known. */
   at: MapPoint | null;
-};
-
-/** Larger cities per country: name (other spellings after "|"), longitude, latitude. */
-const CITIES: Record<string, [names: string, lon: number, lat: number][]> = {
-  DE: [
-    ["Berlin", 13.4, 52.52], ["Hamburg", 10, 53.55], ["München|Munich", 11.58, 48.14], ["Köln|Cologne", 6.96, 50.94], ["Frankfurt", 8.68, 50.11],
-    ["Stuttgart", 9.18, 48.78], ["Düsseldorf", 6.78, 51.23], ["Leipzig", 12.37, 51.34], ["Dortmund", 7.47, 51.51], ["Essen", 7.01, 51.46],
-    ["Bremen", 8.8, 53.08], ["Dresden", 13.74, 51.05], ["Hannover", 9.73, 52.37], ["Nürnberg", 11.08, 49.45], ["Duisburg", 6.76, 51.43],
-    ["Bochum", 7.22, 51.48], ["Wuppertal", 7.15, 51.26], ["Bielefeld", 8.53, 52.02], ["Bonn", 7.1, 50.73], ["Münster", 7.63, 51.96],
-    ["Mannheim", 8.47, 49.49], ["Karlsruhe", 8.4, 49.01], ["Augsburg", 10.9, 48.37], ["Wiesbaden", 8.24, 50.08], ["Mönchengladbach", 6.44, 51.19],
-    ["Gelsenkirchen", 7.1, 51.52], ["Aachen", 6.08, 50.78], ["Braunschweig", 10.52, 52.27], ["Chemnitz", 12.92, 50.83], ["Kiel", 10.14, 54.32],
-    ["Halle", 11.97, 51.48], ["Magdeburg", 11.63, 52.13], ["Freiburg", 7.85, 47.99], ["Krefeld", 6.56, 51.33], ["Mainz", 8.27, 50],
-    ["Lübeck", 10.69, 53.87], ["Erfurt", 11.03, 50.98], ["Oberhausen", 6.85, 51.47], ["Rostock", 12.1, 54.09], ["Kassel", 9.48, 51.31],
-    ["Hagen", 7.47, 51.36], ["Potsdam", 13.06, 52.4], ["Saarbrücken", 7, 49.23], ["Hamm", 7.82, 51.68], ["Ludwigshafen", 8.44, 49.48],
-    ["Oldenburg", 8.21, 53.14], ["Osnabrück", 8.05, 52.28], ["Heidelberg", 8.69, 49.4], ["Darmstadt", 8.65, 49.87], ["Regensburg", 12.1, 49.02],
-    ["Paderborn", 8.75, 51.72], ["Ingolstadt", 11.42, 48.76], ["Würzburg", 9.93, 49.79], ["Wolfsburg", 10.78, 52.42], ["Ulm", 9.99, 48.4],
-    ["Heilbronn", 9.22, 49.14], ["Göttingen", 9.93, 51.54], ["Koblenz", 7.6, 50.36], ["Trier", 6.64, 49.76], ["Jena", 11.59, 50.93],
-    ["Cottbus", 14.33, 51.76], ["Siegen", 8.02, 50.87], ["Gießen", 8.67, 50.58], ["Fulda", 9.68, 50.55], ["Schwerin", 11.41, 53.63],
-  ],
-  AT: [["Wien|Vienna", 16.37, 48.21], ["Graz", 15.44, 47.07], ["Linz", 14.29, 48.31], ["Salzburg", 13.04, 47.8], ["Innsbruck", 11.39, 47.27], ["Klagenfurt", 14.31, 46.62]],
-  CH: [["Zürich|Zurich", 8.54, 47.38], ["Genf|Genève|Geneva", 6.14, 46.2], ["Basel", 7.59, 47.56], ["Bern", 7.45, 46.95], ["Lausanne", 6.63, 46.52], ["Luzern", 8.31, 47.05], ["St. Gallen", 9.38, 47.42]],
-  NL: [["Amsterdam", 4.9, 52.37], ["Rotterdam", 4.48, 51.92], ["Den Haag", 4.3, 52.08], ["Utrecht", 5.12, 52.09], ["Eindhoven", 5.48, 51.44], ["Groningen", 6.57, 53.22], ["Maastricht", 5.69, 50.85]],
-  BE: [["Brüssel|Brussel|Bruxelles|Brussels", 4.35, 50.85], ["Antwerpen", 4.4, 51.22], ["Gent", 3.72, 51.05], ["Lüttich|Liège", 5.57, 50.63]],
-  LU: [["Luxemburg|Luxembourg", 6.13, 49.61]],
-  FR: [["Paris", 2.35, 48.86], ["Lyon", 4.84, 45.76], ["Marseille", 5.37, 43.3], ["Straßburg|Strasbourg", 7.75, 48.57], ["Lille", 3.06, 50.63], ["Toulouse", 1.44, 43.6], ["Bordeaux", -0.58, 44.84], ["Nizza|Nice", 7.27, 43.7], ["Nantes", -1.55, 47.22]],
-  IT: [["Rom|Roma", 12.5, 41.9], ["Mailand|Milano", 9.19, 45.46], ["Turin|Torino", 7.69, 45.07], ["Neapel|Napoli", 14.27, 40.85], ["Bologna", 11.34, 44.49], ["Florenz|Firenze", 11.26, 43.77], ["Bozen|Bolzano", 11.35, 46.5], ["Verona", 10.99, 45.44]],
-  ES: [["Madrid", -3.7, 40.42], ["Barcelona", 2.17, 41.39], ["Valencia", -0.38, 39.47], ["Sevilla", -5.98, 37.39], ["Bilbao", -2.93, 43.26]],
-  PT: [["Lissabon|Lisboa", -9.14, 38.72], ["Porto", -8.61, 41.15]],
-  GB: [["London", -0.13, 51.51], ["Manchester", -2.24, 53.48], ["Birmingham", -1.9, 52.48], ["Edinburgh", -3.19, 55.95], ["Glasgow", -4.25, 55.86]],
-  IE: [["Dublin", -6.26, 53.35]],
-  DK: [["Kopenhagen|København", 12.57, 55.68], ["Aarhus", 10.2, 56.16], ["Odense", 10.39, 55.4]],
-  SE: [["Stockholm", 18.07, 59.33], ["Göteborg", 11.97, 57.71], ["Malmö", 13, 55.6]],
-  NO: [["Oslo", 10.75, 59.91], ["Bergen", 5.32, 60.39]],
-  FI: [["Helsinki", 24.94, 60.17]],
-  PL: [["Warschau|Warszawa", 21.01, 52.23], ["Krakau|Kraków", 19.94, 50.06], ["Breslau|Wrocław", 17.04, 51.11], ["Posen|Poznań", 16.93, 52.41], ["Danzig|Gdańsk", 18.65, 54.35], ["Stettin|Szczecin", 14.55, 53.43]],
-  CZ: [["Prag|Praha", 14.42, 50.09], ["Brünn|Brno", 16.61, 49.2], ["Pilsen|Plzeň", 13.38, 49.75]],
-  SK: [["Bratislava", 17.11, 48.15]],
-  HU: [["Budapest", 19.04, 47.5]],
-  SI: [["Ljubljana", 14.51, 46.06]],
-  HR: [["Zagreb", 15.98, 45.81], ["Split", 16.44, 43.51]],
-  RO: [["Bukarest|București", 26.1, 44.43]],
-  BG: [["Sofia", 23.32, 42.7]],
-  GR: [["Athen|Athens", 23.73, 37.98], ["Thessaloniki", 22.94, 40.64]],
-  LT: [["Vilnius", 25.28, 54.69]],
-  LV: [["Riga", 24.11, 56.95]],
-  EE: [["Tallinn", 24.75, 59.44]],
 };
 
 /** Middle of each German postcode region (first two digits of the postcode): longitude, latitude. */
@@ -99,12 +54,17 @@ export function inCountry(code: string): string {
   return `in ${COUNTRY_AFTER_IN[code] ?? countryName(code)}`;
 }
 
-/** All cities as points, for the sign-in page: a general night map without anyone's locations. */
-export const CITY_POINTS: MapPoint[] = Object.values(CITIES).flat().map(([, lon, lat]) => [lon, lat]);
+export type Town = { country: string; name: string; at: MapPoint };
+
+/** All known cities, the most important ones of every country first. */
+export const TOWNS: Town[] = Object.entries(CITIES)
+  .flatMap(([country, cities]) => cities.map(([names, lon, lat], rank) => ({ rank, country, name: names.split("|")[0], at: [lon, lat] as MapPoint })))
+  .sort((a, b) => a.rank - b.rank)
+  .map(({ country, name, at }) => ({ country, name, at }));
 
 /** Position of the last whole-word mention of `name` in `text`, or -1 ("Wiener Platz" does not mention "Wien"). */
 function lastMention(text: string, name: string): number {
-  const word = name.replace(/\./g, "\\.");
+  const word = name.replace(/[.()]/g, "\\$&");
   return [...text.matchAll(new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, "gu"))].at(-1)?.index ?? -1;
 }
 
@@ -116,13 +76,22 @@ function countryWrittenIn(address: string): string | null {
   return Object.keys(CITIES).find((key) => [countryName(key), englishNames.of(key)!].some((name) => lastMention(address, name) >= 0)) ?? null;
 }
 
-/** The known city mentioned last in the text, since the city follows the street. */
-function cityWrittenIn(text: string, country: string | null): Place | null {
+/** Farthest a town lies from the middle of its postcode region, in degrees. */
+const REGION_REACH = 1.3;
+
+/** Whether a German town can have this postcode region; tells towns of the same name apart ("15230 Frankfurt" lies on the Oder). */
+function liesInRegion([lon, lat]: MapPoint, region: MapPoint): boolean {
+  return Math.hypot((lon - region[0]) * 0.63, lat - region[1]) < REGION_REACH; // one degree of longitude is 0.63 of a degree of latitude here
+}
+
+/** The known city mentioned last in the text, since the city follows the street. `region`: middle of the postcode region, if there is one. */
+function cityWrittenIn(text: string, country: string | null, region?: MapPoint): Place | null {
   let last = -1;
   let place: Place | null = null;
   for (const [code, cities] of Object.entries(CITIES)) {
     if (country && code !== country) continue;
     for (const [names, lon, lat] of cities) {
+      if (code === "DE" && region && !liesInRegion([lon, lat], region)) continue;
       const index = Math.max(...names.split("|").map((name) => lastMention(text, name)));
       if (index > last) [last, place] = [index, { country: code, city: names.split("|")[0], at: [lon, lat] }];
     }
@@ -130,14 +99,23 @@ function cityWrittenIn(text: string, country: string | null): Place | null {
   return place;
 }
 
+/** Moves a town within its postcode region by an amount taken from its name, so that two unknown towns do not lie on the same spot. */
+function spreadInRegion([lon, lat]: MapPoint, town: string): MapPoint {
+  const angle = [...town].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 360, 7) * (Math.PI / 180);
+  return [lon + Math.cos(angle) * 0.2, lat + Math.sin(angle) * 0.12];
+}
+
 /** "Isarstraße 87, 80469 München" → Germany, München and its position; null if nothing is recognised. */
 export function locateAddress(address: string): Place | null {
   const country = countryWrittenIn(address);
   const [, postcode, afterPostcode] = address.match(/\b(\d{5})\b\s*([^,\d()·]*)/) ?? [];
-  const city = cityWrittenIn(afterPostcode || address, country);
+  const region = postcode ? POSTCODE_REGIONS[postcode.slice(0, 2)] : undefined;
+  const city = cityWrittenIn(afterPostcode || address, country, region);
   if (city) return city;
-  const region = postcode && POSTCODE_REGIONS[postcode.slice(0, 2)];
-  if (region && (!country || country === "DE")) return { country: "DE", city: afterPostcode.trim() || `PLZ ${postcode}`, at: region };
+  if (region && (!country || country === "DE")) {
+    const town = afterPostcode.trim() || `PLZ ${postcode}`;
+    return { country: "DE", city: town, at: spreadInRegion(region, town) };
+  }
   return country ? { country, city: "", at: null } : null;
 }
 

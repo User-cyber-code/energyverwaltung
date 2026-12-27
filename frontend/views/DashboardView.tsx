@@ -89,6 +89,7 @@ export function DashboardView({
     <>
       <PortfolioMap
         sites={rows}
+        contracts={contracts}
         places={places}
         groups={groups}
         chosen={chosen}

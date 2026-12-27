@@ -3,7 +3,7 @@
 /** Shared look of the pages before the portal: sign-in and invitation (styles `.login-*`). */
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { CITY_POINTS, type MapPoint } from "@/shared/places";
+import { TOWNS, type MapPoint } from "@/shared/places";
 import { Brand } from "../components/Brand";
 import { EuropeMap } from "../components/map/EuropeMap";
 import type { Margins, Size } from "../components/map/projection";
@@ -11,6 +11,9 @@ import { LegalLinks } from "./LegalLinks";
 
 /** Part of Europe behind the form. */
 const CENTRAL_EUROPE: MapPoint[] = [[3, 45.5], [18, 55]];
+
+/** Every known city as a tiny light. */
+const CITY_LIGHTS = TOWNS.map((town) => town.at);
 
 /** The form covers the left side of a wide screen; on a narrow one the map runs over both edges instead of getting tiny. */
 function roomForForm({ width, height }: Size): Margins {
@@ -23,7 +26,7 @@ function roomForForm({ width, height }: Size): Margins {
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="login-page">
-      <EuropeMap focus={CENTRAL_EUROPE} margins={roomForForm} maxScale={4} lit={{ DE: "main", AT: "more", NL: "more", CH: "more" }} glimmer={CITY_POINTS} />
+      <EuropeMap focus={CENTRAL_EUROPE} margins={roomForForm} maxScale={4} lit={{ DE: "main", AT: "more", NL: "more", CH: "more" }} glimmer={CITY_LIGHTS} />
       <div className="login-column">
         <Brand />
         <div className="login-card">{children}</div>
