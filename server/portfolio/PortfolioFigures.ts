@@ -18,6 +18,7 @@
  *  - Location figures = the same values grouped by the contract's location.
  */
 import type { ConsumptionPointDTO, ContractDTO, DashboardDTO, DeadlineDTO, LocationFigures } from "@/shared/domain";
+import { parseGermanNumber } from "@/shared/numbers";
 
 /** A calendar date without time (month 1–12), so day differences are exact. */
 type CalendarDate = { year: number; month: number; day: number };
@@ -43,22 +44,9 @@ const MONTH_LABELS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "
 const RED_DAYS = 30;
 const AMBER_DAYS = 90;
 
-/** How many deadlines the dashboard lists. */
-const DASHBOARD_DEADLINES = 5;
-
 const euro = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
 // ── Parsing the German text values stored in the contracts ─────────────────
-
-/**
- * Reads a German number such as "84.200 kWh", "1.712 €" or "24,18 ct".
- * Returns null for text like "Offen" or "Neu berechnen".
- */
-export function parseGermanNumber(value: string): number | null {
-  const match = value.match(/-?\d[\d.]*(,\d+)?/);
-  if (!match) return null;
-  return Number(match[0].replace(/\./g, "").replace(",", "."));
-}
 
 /** Reads "31.12.2026"; returns null for anything else (e.g. "Offen"). */
 export function parseGermanDate(value: string): CalendarDate | null {
@@ -189,7 +177,7 @@ export function dashboardFigures(contracts: ContractDTO[], today: CalendarDate):
     lastSixMonths: consumptionSeries(contracts, today.year, today.month - 5, 6),
     // … and the whole current calendar year.
     thisYear: consumptionSeries(contracts, today.year, 1, 12),
-    deadlines: deadlines.slice(0, DASHBOARD_DEADLINES),
+    deadlines,
   };
 }
 

@@ -2,27 +2,33 @@
 
 /** Shared look of the pages before the portal: sign-in and invitation (styles `.login-*`). */
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Camera, CalendarClock, Eye, EyeOff, ReceiptText } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import { CITY_POINTS, type MapPoint } from "@/shared/places";
 import { Brand } from "../components/Brand";
+import { EuropeMap } from "../components/map/EuropeMap";
+import type { Margins, Size } from "../components/map/projection";
 import { LegalLinks } from "./LegalLinks";
 
-/** The page's own content on one side, what the portal does on the other (missing on a phone). */
+/** Part of Europe behind the form. */
+const CENTRAL_EUROPE: MapPoint[] = [[3, 45.5], [18, 55]];
+
+/** The form covers the left side of a wide screen; on a narrow one the map runs over both edges instead of getting tiny. */
+function roomForForm({ width, height }: Size): Margins {
+  if (width > 1100) return { left: 480, right: 40, top: 0, bottom: 0 };
+  const beyondEdge = -Math.max(0, (height - width) / 2);
+  return { left: beyondEdge, right: beyondEdge, top: 0, bottom: 0 };
+}
+
+/** The page's own content on a card over a night map of Europe. Anyone can open these pages, so the map shows large cities and never a customer's locations. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="login-page">
+      <EuropeMap focus={CENTRAL_EUROPE} margins={roomForForm} maxScale={4} lit={{ DE: "main", AT: "more", NL: "more", CH: "more" }} glimmer={CITY_POINTS} />
       <div className="login-column">
         <Brand />
-        {children}
+        <div className="login-card">{children}</div>
         <LegalLinks />
       </div>
-      <aside className="login-about">
-        <p>Alle Energieverträge Ihrer Standorte an einem Ort.</p>
-        <ul>
-          <li><CalendarClock size={22} /> Kündigungsfristen und Vertragsenden rechtzeitig sehen</li>
-          <li><Camera size={22} /> Zählerstände mit einem Foto erfassen</li>
-          <li><ReceiptText size={22} /> Rechnungen hochladen und prüfen lassen</li>
-        </ul>
-      </aside>
     </main>
   );
 }

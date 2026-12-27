@@ -1,8 +1,10 @@
 /** Contract list with filters, key figures and CSV export. */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { FileDown, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CONTRACT_STATUSES, ENERGY_TYPES, type ContractDTO } from "@/shared/domain";
+import type { Place } from "@/shared/places";
+import { countryOfSite } from "../siteGroups";
 import { PageHead } from "../components/PageHead";
 
 /** Downloads the visible contracts as semicolon-separated CSV (Excel-friendly in Germany). */
@@ -24,18 +26,67 @@ function statusClass(status: string): string {
 export function ContractsView({
   rows,
   allRows,
+  places,
   onOpen,
   onEdit,
 }: {
   rows: ContractDTO[];
   allRows: ContractDTO[];
+  /** City and country of each location (shared/places.ts). */
+  places: Map<string, Place>;
   onOpen: (contract: ContractDTO) => void;
   /** null = create a new contract. */
   onEdit: (contract: ContractDTO | null) => void;
 }) {
   const [type, setType] = useState("Alle");
   const [status, setStatus] = useState("Alle");
-  const shown = rows.filter((c) => (type === "Alle" || c.type === type) && (status === "Alle" || c.status === status));
+  const [country, setCountry] = useState("Alle Länder");
+  const countryOf = (contract: ContractDTO) => countryOfSite(contract.site, places);
+  /** All countries with contracts, the one with the most contracts first. */
+  const contractsIn = (name: string) => allRows.filter((c) => countryOf(c) === name).length;
+  const countries = [...new Set(allRows.map(countryOf))].sort((a, b) => contractsIn(b) - contractsIn(a));
+  // Without a second country there is nothing to choose, and the table needs no country headings.
+  const severalCountries = countries.length > 1;
+  const chosenCountry = severalCountries && countries.includes(country) ? country : "Alle Länder";
+  const shown = rows.filter((c) => (chosenCountry === "Alle Länder" || countryOf(c) === chosenCountry) && (type === "Alle" || c.type === type) && (status === "Alle" || c.status === status));
+
+  /** One line of the table; a click opens the contract. */
+  const contractRow = (c: ContractDTO) => (
+    <div className="tr clickable-row" key={c.id} onClick={() => onOpen(c)} role="button" tabIndex={0}>
+      <span>
+        <strong>{c.site}</strong>
+        <small>{c.number}</small>
+      </span>
+      <span data-label="Zählernummer">
+        <strong>{c.meter}</strong>
+        <small>{c.address}</small>
+      </span>
+      <span data-label="Energieart">{c.type}</span>
+      <span data-label="Anbieter">{c.provider}</span>
+      <span data-label="Arbeitspreis">
+        <strong>{c.price}</strong>
+        <small>{c.base} Grundpreis</small>
+      </span>
+      <span data-label="Vertragsende">
+        {c.end}
+        <small>Kündigen bis {c.cancellation}</small>
+      </span>
+      <span data-label="Status">
+        <i className={statusClass(c.status)} />
+        {c.status}
+      </span>
+      <button
+        className="row-edit"
+        aria-label="Bearbeiten"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit(c);
+        }}
+      >
+        <Pencil size={15} />
+      </button>
+    </div>
+  );
 
   return (
     <>
@@ -70,6 +121,13 @@ export function ContractsView({
           <small>in Bearbeitung</small>
         </div>
       </div>
+      {severalCountries && (
+        <div className="segments" role="group" aria-label="Land wählen">
+          {["Alle Länder", ...countries].map((name) => (
+            <button key={name} aria-pressed={name === chosenCountry} onClick={() => setCountry(name)}>{name}</button>
+          ))}
+        </div>
+      )}
       <section className="panel table-panel">
         <div className="filter-row">
           <div className="filters">
@@ -114,42 +172,19 @@ export function ContractsView({
             <span>Status</span>
             <span />
           </div>
-          {shown.map((c) => (
-            <div className="tr clickable-row" key={c.id} onClick={() => onOpen(c)} role="button" tabIndex={0}>
-              <span>
-                <strong>{c.site}</strong>
-                <small>{c.number}</small>
-              </span>
-              <span data-label="Zählernummer">
-                <strong>{c.meter}</strong>
-                <small>{c.address}</small>
-              </span>
-              <span data-label="Energieart">{c.type}</span>
-              <span data-label="Anbieter">{c.provider}</span>
-              <span data-label="Arbeitspreis">
-                <strong>{c.price}</strong>
-                <small>{c.base} Grundpreis</small>
-              </span>
-              <span data-label="Vertragsende">
-                {c.end}
-                <small>Kündigen bis {c.cancellation}</small>
-              </span>
-              <span data-label="Status">
-                <i className={statusClass(c.status)} />
-                {c.status}
-              </span>
-              <button
-                className="row-edit"
-                aria-label="Bearbeiten"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit(c);
-                }}
-              >
-                <Pencil size={15} />
-              </button>
-            </div>
-          ))}
+          {countries.map((name) => {
+            const inCountry = shown.filter((c) => countryOf(c) === name);
+            return inCountry.length > 0 && (
+              <Fragment key={name}>
+                {severalCountries && (
+                  <div className="tr table-group">
+                    <strong>{name}</strong> <span>{inCountry.length === 1 ? "1 Vertrag" : `${inCountry.length} Verträge`}</span>
+                  </div>
+                )}
+                {inCountry.map(contractRow)}
+              </Fragment>
+            );
+          })}
         </div>
         {shown.length === 0 && <div className="empty-state">Keine Verträge für diese Filter gefunden.</div>}
       </section>

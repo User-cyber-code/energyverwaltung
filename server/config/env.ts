@@ -11,7 +11,7 @@ import type { ContactDTO } from "@/shared/domain";
 
 const DEV_SESSION_SECRET = "dev-only-insecure-session-secret-change-me-0123456789";
 
-const DEMO_CONTACT: ContactDTO = { name: "Sarah Klein", role: "Energieberaterin", phone: "0561 123 45 67", email: "service@lore-energy.de" };
+const DEMO_CONTACT: ContactDTO = { name: "Sarah Klein", role: "Energieberaterin", phone: "030 23125 014", email: "service@lore-energy.de" };
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

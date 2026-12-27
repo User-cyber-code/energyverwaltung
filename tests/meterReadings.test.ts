@@ -129,8 +129,8 @@ describe("MeterReadingService", () => {
     const [digital, analog] = await app.db
       .insert(contracts)
       .values([
-        { ...t, number: "LF-2026-7001", site: "Wohnpark Wesertor", address: "Mönchebergstraße 16, Kassel", meter: "1LGZ0012345678", malo: "50012345678" },
-        { ...t, number: "LF-2026-7002", site: "WEG Hannoversche Straße 87", address: "34266 Niestetal", meter: "5912345" },
+        { ...t, number: "LF-2026-7001", site: "Wohnpark Elbufer", address: "Elbchaussee 16, Hamburg", meter: "1LGZ0012345678", malo: "50012345678" },
+        { ...t, number: "LF-2026-7002", site: "Stadtquartier Isar", address: "Isarstraße 87, 80469 München", meter: "5912345" },
       ])
       .returning({ id: contracts.id });
     digitalId = digital.id;
@@ -142,7 +142,7 @@ describe("MeterReadingService", () => {
 
     expect(outcome.status).toBe("saved");
     if (outcome.status !== "saved") return;
-    expect(outcome.meter).toMatchObject({ contractId: digitalId, site: "Wohnpark Wesertor" });
+    expect(outcome.meter).toMatchObject({ contractId: digitalId, site: "Wohnpark Elbufer" });
     expect(outcome.reading).toMatchObject({ readOn: "01.10.2026", value: 10092, register: "1.8.0", kind: "foto", isEstimate: false });
     expect(outcome.previous).toBeNull();
     expect(outcome.consumption).toBeNull();
@@ -207,7 +207,7 @@ describe("MeterReadingService", () => {
     expect(await app.db.select().from(storedFiles).where(eq(storedFiles.kind, "bill"))).toHaveLength(5);
 
     const [bill] = await app.db.select().from(invoices).where(eq(invoices.file, "schlussrechnung-seite-1.jpg"));
-    expect(bill).toMatchObject({ site: "Wohnpark Wesertor", amount: "845,20 €" });
+    expect(bill).toMatchObject({ site: "Wohnpark Elbufer", amount: "845,20 €" });
 
     // The photo of 01.10. and the bill of 21.10. now give the consumption in between.
     const readings = (await app.services.portal.snapshot(admin)).readings.filter((r) => r.contractId === digitalId);

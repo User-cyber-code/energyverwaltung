@@ -113,8 +113,10 @@ server/
 tests/               Vitest
 components/ui, vendor   unchanged from the demo
 app/globals.css  the whole look in one file: colours, sizes and radii as variables at the top
-frontend/components/DecisionDesk.tsx   the dashboard's centre: open deadlines, the chosen contract beside them
-app/fonts/       typeface Geist with its licence (served by the portal itself, no request to a font service)
+frontend/components/PortfolioMap.tsx   head of the dashboard: map with one light per city, choice of a country
+frontend/components/map/   the map itself; europe.json is written by scripts/build-map.mjs (Natural Earth, public domain)
+shared/places.ts   finds city and country from the address text, without an outside service
+app/fonts/       typeface Figtree with its licence (served by the portal itself, no request to a font service)
 ```
 
 ### Principles

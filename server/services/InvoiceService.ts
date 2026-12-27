@@ -148,7 +148,7 @@ export class InvoiceService {
     return rows.map(unpackFile);
   }
 
-  /** File name without extension: "2026-02-12 Wohnpark Wesertor Jahresabrechnung". */
+  /** File name without extension: "2026-02-12 Wohnpark Elbufer Jahresabrechnung". */
   private static downloadName({ date, site, file }: InvoiceRow): string {
     return [isoFromGerman(date), site, file.replace(/\.(pdf|jpe?g|png|webp)$/i, "")]
       .filter(Boolean)

@@ -235,7 +235,7 @@ function numberText({ extracted }: ReadingOutcome): string {
   return numbers.filter(Boolean).join(" / ") || "nicht lesbar";
 }
 
-/** Select box of all meters: "1LGZ0012345678 · Wohnpark Wesertor (Strom)". */
+/** Select box of all meters: "1LGZ0012345678 · Wohnpark Elbufer (Strom)". */
 function MeterSelect({
   contracts,
   value,

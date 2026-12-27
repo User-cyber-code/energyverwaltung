@@ -27,7 +27,7 @@ describe("LORE customer overview", () => {
     seeblickId = seeblick.id;
     expect(seeblick).toMatchObject({ meters: 0, maxMeters: 40, users: 1, maxUsers: 1 });
     expect(seeblick.admin).toEqual({ name: "Jana Berg", email: "jana.berg@seeblick.example", status: "Einladung offen" });
-    expect(muster).toMatchObject({ meters: 9, maxMeters: 100, maxUsers: 1 });
+    expect(muster).toMatchObject({ meters: 13, maxMeters: 100, maxUsers: 1 });
   });
 
   it("hides the customer list from customer accounts", async () => {

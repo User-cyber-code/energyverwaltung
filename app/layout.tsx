@@ -5,7 +5,9 @@ import { PwaRegistration } from "@/frontend/pwa/PwaRegistration";
 import "./globals.css";
 
 /** Text font of the whole portal, served from our own server (licence: app/fonts/OFL.txt). */
-const geist = localFont({ src: "./fonts/geist-latin.woff2", weight: "100 900", variable: "--font-text" });
+const figtree = localFont({ src: "./fonts/figtree-latin.woff2", weight: "300 900", variable: "--font-text" });
+/** Further letters of the same font for names from other European countries, e.g. "Łódź" or "Plzeň". */
+const figtreeExtended = localFont({ src: "./fonts/figtree-latin-ext.woff2", weight: "300 900", variable: "--font-text-extended", preload: false });
 
 export const metadata: Metadata = {
   title: "Energieverwaltung Kundenportal",
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f3f5f6",
+  themeColor: "#24111c",
 };
 
 /** Root HTML layout (German language, global styles, favicon, app manifest). */
@@ -31,7 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="de" className={geist.variable}>
+    <html lang="de" className={`${figtree.variable} ${figtreeExtended.variable}`}>
       <body>
         {children}
         <MessageHost />

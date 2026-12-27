@@ -1,4 +1,4 @@
-/** Meter readings as text in German format, used by the forms, the history and the log. */
+/** Numbers and meter readings as text in German format, used by the figures, the forms, the history and the log. */
 
 /** "63.438,1 kWh" → { value: 63438.1, unit: "kWh" }; the unit is null if none is written, null for no valid number. */
 export function parseReadingWithUnit(text: string): { value: number; unit: "kWh" | "m³" | null } | null {
@@ -22,4 +22,14 @@ export function parseReading(text: string): number | null {
 /** 34012 → "33 KB". */
 export function formatSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("de-DE")} KB`;
+}
+
+/**
+ * Reads a German number such as "84.200 kWh", "1.712 €" or "24,18 ct".
+ * Returns null for text like "Offen" or "Neu berechnen".
+ */
+export function parseGermanNumber(value: string): number | null {
+  const match = value.match(/-?\d[\d.]*(,\d+)?/);
+  if (!match) return null;
+  return Number(match[0].replace(/\./g, "").replace(",", "."));
 }

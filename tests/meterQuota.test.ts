@@ -25,7 +25,7 @@ const photo = (name: string): UploadedDocument => ({
 });
 /** The analog sample meter (Nr. 5.912.345) is NOT among the demo meters – a new meter. */
 const NEW_METER_PHOTO = photo("zaehler-analog-ferraris.jpg");
-const ADDRESS = "Hannoversche Straße 87, Niestetal"; // an existing supply address of the demo company
+const ADDRESS = "Isarstraße 87, München"; // an existing supply address of the demo company
 
 describe("new meter from a photo or bill", () => {
   let app: TestApp;

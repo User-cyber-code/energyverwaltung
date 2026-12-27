@@ -1,17 +1,16 @@
-/** Start page of one customer: key figures, open decisions with the contract beside them, consumption and location table. */
-import { ChevronRight } from "lucide-react";
+/** Start page of one customer: map of the locations, key figures, next deadlines, consumption and location table. */
 import { useState } from "react";
 import type { ConsumptionPointDTO, ContractDTO, DashboardDTO, LocationDTO } from "@/shared/domain";
-import { DecisionDesk } from "../components/DecisionDesk";
+import type { Place } from "@/shared/places";
+import { DeadlineList } from "../components/DeadlineList";
 import { LocationTable } from "../components/LocationTable";
-import { PageHead } from "../components/PageHead";
+import { PortfolioMap } from "../components/PortfolioMap";
 import { Stat } from "../components/Stat";
 import type { View } from "../navigation";
+import { groupSites } from "../siteGroups";
 
-/** Today's date as shown below the greeting, e.g. "Donnerstag, 18. Dezember 2026". */
-function todayLabel(): string {
-  return new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
+/** How many deadlines are listed; the contract list shows the rest. */
+const VISIBLE_DEADLINES = 5;
 
 /** Time-of-day greeting with the signed-in person's name. */
 export function greetingFor(name: string): string {
@@ -44,12 +43,13 @@ function ConsumptionBars({ months }: { months: ConsumptionPointDTO[] }) {
   );
 }
 
-/** Dashboard with key figures, chart, deadlines and locations – all calculated from the contracts. */
+/** Dashboard with map, key figures, deadlines, chart and locations – all calculated from the contracts. */
 export function DashboardView({
   onOpen,
   go,
   rows,
   contracts,
+  places,
   title,
   figures,
 }: {
@@ -61,24 +61,42 @@ export function DashboardView({
   go: (view: View) => void;
   rows: LocationDTO[];
   contracts: ContractDTO[];
+  /** City and country of each location (shared/places.ts). */
+  places: Map<string, Place>;
 }) {
   const [range, setRange] = useState<"six" | "year">("six");
+  const [chosenLabel, setChosenLabel] = useState<string | null>(null);
   const series = range === "six" ? figures.lastSixMonths : figures.thisYear;
   const total = series.reduce((sum, month) => sum + month.kwh, 0);
   const electricity = contracts.filter((c) => c.type !== "Gas").length;
 
+  // The country or city chosen beside the map narrows down the deadlines and the location table.
+  const groups = groupSites(rows, places);
+  const chosen = groups.find((group) => group.label === chosenLabel) ?? null;
+  const sites = chosen?.sites ?? rows;
+  const deadlines = figures.deadlines
+    .filter((deadline) => !chosen || sites.some((site) => site.name === deadline.site))
+    .slice(0, VISIBLE_DEADLINES);
+
+  /** Opens the contract behind a light, or the location list if the city has several locations. */
+  const openSites = (here: LocationDTO[]) => {
+    const contract = contracts.find((candidate) => candidate.site === here[0].name);
+    if (here.length === 1 && contract) onOpen(contract);
+    else go("Standorte");
+  };
+
   return (
     <>
-      <PageHead
-        title={title}
-        text={`${todayLabel()}. ${urgentLabel(rows)}`}
-        action={
-          <button className="primary" onClick={() => go("Verträge")}>
-            Optimierung ansehen
-          </button>
-        }
+      <PortfolioMap
+        sites={rows}
+        places={places}
+        groups={groups}
+        chosen={chosen}
+        intro={`${title} ${urgentLabel(rows)}`}
+        onChoose={setChosenLabel}
+        onOpenSites={openSites}
       />
-      <div className="panel desk-panel">
+      <div className="sheet">
         <div className="stats">
           <Stat
             onClick={() => go("Verträge")}
@@ -100,33 +118,41 @@ export function DashboardView({
             sub={`${contracts.filter((c) => c.status === "Klärfall").length} in Klärung`}
           />
         </div>
-        <DecisionDesk deadlines={figures.deadlines} contracts={contracts} onOpen={onOpen} onShowAll={() => go("Verträge")} />
-      </div>
-      <section className="panel consumption">
-        <div className="panel-head">
-          <h2>Verbrauch</h2>
-          <select aria-label="Zeitraum" value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
-            <option value="six">Letzte 6 Monate</option>
-            <option value="year">Dieses Jahr</option>
-          </select>
+        <div className="dashboard-columns">
+          <section>
+            <div className="section-head">
+              <h2>Nächste Fristen</h2>
+              <button className="link-contract" onClick={() => go("Verträge")}>Alle Verträge</button>
+            </div>
+            <DeadlineList deadlines={deadlines} contracts={contracts} places={places} onOpen={onOpen} />
+          </section>
+          <section>
+            <div className="section-head">
+              <h2>Verbrauch</h2>
+              <select aria-label="Zeitraum" value={range} onChange={(event) => setRange(event.target.value as "six" | "year")}>
+                <option value="six">Letzte 6 Monate</option>
+                <option value="year">Dieses Jahr</option>
+              </select>
+            </div>
+            <div className="panel consumption">
+              <div className="chart-meta">
+                <b>{kwhFormat.format(total)} kWh</b>
+                <span title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung aus den Verträgen</span>
+              </div>
+              <ConsumptionBars months={series} />
+            </div>
+          </section>
         </div>
-        <div className="chart-meta">
-          <b>{kwhFormat.format(total)} kWh</b>
-          <span title="Jahresverbrauch der Verträge, nach typischem Lastprofil auf die Monate verteilt">Hochrechnung aus den Verträgen</span>
-        </div>
-        <ConsumptionBars months={series} />
-      </section>
-      <section className="panel locations-panel">
-        <div className="panel-head">
-          <div>
-            <h2>Standorte im Überblick</h2>
+        <section>
+          <div className="section-head">
+            <h2>{chosen ? `Standorte: ${chosen.label}` : "Standorte im Überblick"}</h2>
+            <button className="link-contract" onClick={() => go("Standorte")}>Alle Standorte</button>
           </div>
-          <button onClick={() => go("Standorte")}>
-            Alle Standorte <ChevronRight size={16} />
-          </button>
-        </div>
-        <LocationTable rows={rows} contracts={contracts} onOpen={onOpen} />
-      </section>
+          <div className="panel locations-panel">
+            <LocationTable rows={sites} contracts={contracts} onOpen={onOpen} />
+          </div>
+        </section>
+      </div>
     </>
   );
 }

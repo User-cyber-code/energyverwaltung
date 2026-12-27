@@ -48,6 +48,7 @@ import { Sidebar } from "./layout/Sidebar";
 import { TabBar } from "./layout/TabBar";
 import { Topbar } from "./layout/Topbar";
 import { ALL_YEARS } from "@/shared/invoiceYears";
+import { placesOfSites } from "@/shared/places";
 import { LOCATION_FIELDS } from "@/shared/recordFields";
 import type { View } from "./navigation";
 import { AiCenterView } from "./views/AiCenterView";
@@ -133,6 +134,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   const closeDialog = () => setDialog(NO_DIALOG);
 
   const selected = contracts.find((c) => c.id === selectedId) ?? null;
+  const places = useMemo(() => placesOfSites(locations, contracts), [locations, contracts]);
   const filteredLocations = useMemo(
     () => locations.filter((l) => locationMatches(query, l)),
     [query, locations],
@@ -149,6 +151,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   const switchView = (next: View) => {
     setView(next);
     setMobileMenu(false);
+    window.scrollTo(0, 0); // every page starts at its top
   };
 
   /** Opens the contract detail popup. */
@@ -452,6 +455,8 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           showAccessSwitch={session.canSwitchView}
           onAccessChange={onTopbarAccess}
           alerts={alerts}
+          onPhoto={activeView === "Dashboard" && canUpload ? () => recordReading() : undefined}
+          onBill={activeView === "Dashboard" && canUpload ? () => setDialog({ kind: "aiInvoice" }) : undefined}
         />
         <div className="content">
           {!isService && !session.demoMode && session.canSwitchView && (
@@ -482,16 +487,17 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           )}
           {activeView === "Dashboard" && (
             <DashboardView
-              title={isService ? snapshot.company.name : greetingFor(session.displayName)}
+              title={isService ? `${snapshot.company.name}.` : greetingFor(session.displayName)}
               figures={snapshot.dashboard}
               onOpen={openContract}
               go={switchView}
               rows={filteredLocations}
               contracts={contracts}
+              places={places}
             />
           )}
           {activeView === "Verträge" && (
-            <ContractsView rows={filteredContracts} allRows={contracts} onOpen={openContract} onEdit={editContract} />
+            <ContractsView rows={filteredContracts} allRows={contracts} places={places} onOpen={openContract} onEdit={editContract} />
           )}
           {activeView === "Zählpunkte" && (
             <MetersView

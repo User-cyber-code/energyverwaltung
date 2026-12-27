@@ -18,7 +18,7 @@ const contractByNumber = async (number: string): Promise<ContractDTO> =>
   (await snapshot()).contracts.find((c) => c.number === number)!;
 
 const supplyPoint = (overrides: Partial<SupplyPointInput> = {}): SupplyPointInput => ({
-  address: "Mönchebergstraße 12, Kassel",
+  address: "Elbchaussee 12, Hamburg",
   site: "",
   type: "Strom",
   meter: "DE000111222333",
@@ -40,8 +40,8 @@ describe("PortalQueryService", () => {
   it("returns the seeded demo portfolio without secrets", async () => {
     const data = await app.services.portal.snapshot(await app.as("customer"));
     expect(data.company.name).toBe("Muster Immobilien GmbH");
-    expect(data.contracts).toHaveLength(9);
-    expect(data.locations).toHaveLength(5);
+    expect(data.contracts).toHaveLength(13);
+    expect(data.locations).toHaveLength(8);
     expect(data.invoices).toHaveLength(3);
     expect(data.changeRequests.map((r) => r.number)).toEqual(["AN-2026-014", "AN-2026-013"]);
     expect(data.changeRequests[0].createdAt).toBe("31.08.2026, 16:42");
@@ -71,8 +71,8 @@ describe("ChangeRequestService", () => {
   });
 });
 
-/** Shrinks the demo plan, by default to the 9 meters already in use. */
-const fillPackage = (maxMeters = 9) => app.db.update(plans).set({ maxMeters }).where(eq(plans.id, "meters-100"));
+/** Shrinks the demo plan, by default to the 13 meters already in use. */
+const fillPackage = (maxMeters = 13) => app.db.update(plans).set({ maxMeters }).where(eq(plans.id, "meters-100"));
 
 describe("ContractService: edit and delete by the customer", () => {
   it("applies a customer's change at once and writes it to the history", async () => {
@@ -92,13 +92,13 @@ describe("ContractService: edit and delete by the customer", () => {
   });
 
   it("deletes a contract with its document and frees its place in the package", async () => {
-    await fillPackage(10);
+    await fillPackage(14);
     const customer = await app.as("customer");
     const file = { name: "Vertrag.pdf", mediaType: "application/pdf", bytes: new Uint8Array(Buffer.from("%PDF-1.4")) };
     await app.services.contracts.addSupplyPoint(customer, supplyPoint(), file);
     const [{ id: fileId, contractId }] = (await snapshot()).contractFiles;
     await app.services.contracts.remove(customer, contractId);
-    expect((await snapshot()).meterQuota.used).toBe(9);
+    expect((await snapshot()).meterQuota.used).toBe(13);
     await expectError(app.services.readings.file(customer, fileId));
     expect(await app.services.contracts.addSupplyPoint(customer, supplyPoint())).toBe("created");
   });
@@ -122,13 +122,13 @@ describe("ContractService.addSupplyPoint", () => {
 
     const data = await snapshot();
     expect(data.contracts.find((c) => c.meter === "DE000111222333")).toMatchObject({
-      site: "Wohnpark Wesertor",
+      site: "Wohnpark Elbufer",
       price: "Offen",
       status: "Aktiv",
-      number: `LF-${year}-1509`,
+      number: `LF-${year}-1513`,
     });
-    // Location figures follow the contracts: Wohnpark Wesertor had 2, now 3.
-    expect(data.locations.find((l) => l.name === "Wohnpark Wesertor")).toMatchObject({ meters: 3, contracts: 3 });
+    // Location figures follow the contracts: Wohnpark Elbufer had 2, now 3.
+    expect(data.locations.find((l) => l.name === "Wohnpark Elbufer")).toMatchObject({ meters: 3, contracts: 3 });
   });
 
   it("creates it directly for customers while the package has room, with the document", async () => {
@@ -137,17 +137,17 @@ describe("ContractService.addSupplyPoint", () => {
     expect(await app.services.contracts.addSupplyPoint(await app.as("customer"), supplyPoint(), file)).toBe("created");
 
     const data = await snapshot();
-    expect(data.contracts).toHaveLength(10);
+    expect(data.contracts).toHaveLength(14);
     expect(data.changeRequests).toHaveLength(before);
     expect(data.contractFiles).toMatchObject([{ contractId: data.contracts.at(-1)!.id, fileName: "Vertrag.pdf" }]);
   });
 
   it("uses the last free place directly and files a request for the next meter", async () => {
-    await fillPackage(10);
+    await fillPackage(14);
     const customer = await app.as("customer");
     expect(await app.services.contracts.addSupplyPoint(customer, supplyPoint())).toBe("created");
     expect(await app.services.contracts.addSupplyPoint(customer, supplyPoint({ meter: "DE-ELF" }))).toBe("requested");
-    expect((await snapshot()).meterQuota).toMatchObject({ used: 10, max: 10 });
+    expect((await snapshot()).meterQuota).toMatchObject({ used: 14, max: 14 });
   });
 
   it("files a request when the package is full", async () => {
@@ -156,7 +156,7 @@ describe("ContractService.addSupplyPoint", () => {
     expect(outcome).toBe("requested");
 
     const data = await snapshot();
-    expect(data.contracts).toHaveLength(9);
+    expect(data.contracts).toHaveLength(13);
     expect(data.changeRequests[0]).toMatchObject({ field: "Neuer Zählpunkt / Vertrag", reason: "Einzug 01.10.", contractNumber: "Neuanlage" });
   });
 
@@ -177,7 +177,7 @@ describe("ContractService.addSupplyPoint", () => {
       { site: "Bürohaus Nord", address: "Musterweg 1, 34117 Kassel", provider: "EVD", price: "30", base: "15", cost: "250 €" },
     ]);
     expect(data.locations.find((l) => l.name === "Bürohaus Nord")).toMatchObject({ address: "Musterweg 1, 34117 Kassel", meters: 1 });
-    expect(data.meterQuota).toMatchObject({ used: 10, included: 9, extra: 1, max: 10 });
+    expect(data.meterQuota).toMatchObject({ used: 14, included: 13, extra: 1, max: 14 });
     expect(data.audit.map((entry) => entry.title)).toContain("Zusätzlicher Zählpunkt freigegeben");
   });
 
@@ -194,10 +194,10 @@ describe("ContractService.addSupplyPoint", () => {
   });
 
   it("enforces the meter limit of the price plan", async () => {
-    await app.db.update(plans).set({ maxMeters: 9 }).where(eq(plans.id, "meters-100"));
+    await app.db.update(plans).set({ maxMeters: 13 }).where(eq(plans.id, "meters-100"));
     const error = await expectError(app.services.contracts.addSupplyPoint(await app.as("service"), supplyPoint()));
     expect(error.status).toBe(409);
-    expect(error.message).toContain("Ihr Paket umfasst 9 Zählpunkte");
+    expect(error.message).toContain("Ihr Paket umfasst 13 Zählpunkte");
   });
 });
 
@@ -307,7 +307,7 @@ describe("InvoiceService", () => {
   it("lets customers upload but not set amount or review status", async () => {
     await app.services.invoices.create(await app.as("customer", "Buchhaltung / Prüfer"), {
       file: "Abschlag 2027",
-      site: "Wohnpark Wesertor",
+      site: "Wohnpark Elbufer",
       date: "01.01.2027",
       amount: "1.000.000 €",
       state: "Geprüft",
@@ -346,11 +346,11 @@ describe("AiDocumentService", () => {
 
     await app.services.ai.importInvoice(customer, analysis);
     const data = await snapshot();
-    expect(data.entities.at(-1)).toMatchObject({ code: "GE-004", name: "Nordstern Hotelbetrieb GmbH", sites: ["Hotel Nordstern Kassel"] });
+    expect(data.entities.at(-1)).toMatchObject({ code: "GE-004", name: "Nordstern Hotelbetrieb GmbH", sites: ["Hotel Nordstern Bremen"] });
     // The date printed on the bill counts, not the day of the upload.
     expect(data.invoices.some((i) => i.date === analysis.data.invoiceDate)).toBe(true);
-    expect(data.contracts.find((c) => c.meter === "DE000994410287")).toMatchObject({ status: "Klärfall", number: `KI-${year}-1509` });
-    expect(data.locations.find((l) => l.name === "Hotel Nordstern Kassel")).toMatchObject({ costCenter: "KI-NEU", meters: 1 });
+    expect(data.contracts.find((c) => c.meter === "DE000994410287")).toMatchObject({ status: "Klärfall", number: `KI-${year}-1513` });
+    expect(data.locations.find((l) => l.name === "Hotel Nordstern Bremen")).toMatchObject({ costCenter: "KI-NEU", meters: 1 });
     expect(data.invoices.at(-1)).toMatchObject({ state: "In Prüfung", amount: "42.118,35 €" });
     expect(data.audit[0]).toMatchObject({ title: "Gesellschaft durch KI angelegt", actor: "Max Mustermann · Kunde · KI-Assistent" });
   });
@@ -470,7 +470,7 @@ describe("DemoService", () => {
     await app.services.demo.reset(service);
 
     const data = await snapshot();
-    expect(data.contracts).toHaveLength(9);
+    expect(data.contracts).toHaveLength(13);
     expect(data.company.name).toBe("Muster Immobilien GmbH");
     expect(data.audit).toHaveLength(3);
   });

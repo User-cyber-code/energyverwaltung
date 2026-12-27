@@ -41,7 +41,7 @@ export function LocationTable({
               disabled={!contracts.some((c) => c.site === l.name)}
               onClick={() => onOpen(contracts.find((c) => c.site === l.name)!)}
             >
-              {l.contracts} Verträge
+              {l.contracts === 1 ? "1 Vertrag" : `${l.contracts} Verträge`}
             </button>
           </span>
           <span data-label="Monatskosten">
