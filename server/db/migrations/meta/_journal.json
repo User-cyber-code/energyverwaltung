@@ -85,6 +85,13 @@
       "when": 1798155102613,
       "tag": "0011_letters_and_password_links",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798579524414,
+      "tag": "0012_whatsapp_rights_dispatch",
+      "breakpoints": true
     }
   ]
 }

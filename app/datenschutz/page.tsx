@@ -57,13 +57,28 @@ export default function DatenschutzPage() {
         Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.
       </p>
     </Fragment>] as [string, ReactNode]] : []),
+    ...(config.whatsapp.accessToken ? [["Fotos und Dokumente über WhatsApp", <Fragment key="s">
+      <p>
+        Freigegebene Personen können Zählerfotos und Dokumente an eine WhatsApp-Nummer schicken. Dabei verarbeiten wir
+        Telefonnummer, Name, Inhalt und Zeitpunkt der Nachricht (Art. 6 Abs. 1 lit. b DSGVO). Nachrichten von nicht
+        freigegebenen Nummern werden nicht ausgewertet.
+      </p>
+      <p>
+        Den Dienst betreibt Meta (WhatsApp Business Platform). Wer WhatsApp nicht nutzen möchte, lädt Fotos und Dokumente
+        direkt im Portal hoch.
+      </p>
+    </Fragment>] as [string, ReactNode]] : []),
+    ["Digitale Vollmacht", <p key="s">
+      Wird eine Vollmacht im Portal unterschrieben, speichern wir Name, Funktion, Unterschrift und Zeitpunkt als Nachweis
+      (Art. 6 Abs. 1 lit. b DSGVO). Sie lässt sich jederzeit im Portal widerrufen.
+    </p>],
     ["Änderungsprotokoll", <p key="s">
       Das Portal hält fest, wer wann welche Angaben geändert hat. So bleiben Änderungen an Verträgen nachvollziehbar
       (Art. 6 Abs. 1 lit. f DSGVO).
     </p>],
     ["Kontakt und E-Mails", <p key="s">
       Schreiben Sie uns, verarbeiten wir Ihre Angaben zur Beantwortung (Art. 6 Abs. 1 lit. b und f DSGVO). E-Mails
-      versenden wir nur für den Betrieb, etwa Einladungen oder angeforderte Unterlagen. Einen Newsletter gibt es nicht.
+      versenden wir nur für den Betrieb und in Ihrem Auftrag, etwa Einladungen, Zählerstände an Netzbetreiber oder Rechnungen an Ihre Buchhaltung. Einen Newsletter gibt es nicht.
     </p>],
     ["Cookies und Speicher im Browser", <Fragment key="s">
       <p>
@@ -81,6 +96,7 @@ export default function DatenschutzPage() {
         <li>Render: Hosting des Portals, Serverstandort Frankfurt am Main</li>
         <li>Supabase: Datenbank, Serverstandort Frankfurt am Main</li>
         {recognition && <li>{recognition}: Dokumentenerkennung</li>}
+        {config.whatsapp.accessToken && <li>Meta: Empfang von Nachrichten über WhatsApp</li>}
         <li>Anbieter für den E-Mail-Versand</li>
         <li>Energieversorger und Netzbetreiber, soweit es für Ihren Auftrag nötig ist</li>
       </ul>

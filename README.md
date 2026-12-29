@@ -87,6 +87,15 @@ Code: [`server/services/MeterReadingService.ts`](server/services/MeterReadingSer
 
 Plan prices are hidden in the portal for now; switch `SHOW_PLAN_PRICES` in [`shared/plans.ts`](shared/plans.ts) to show them again.
 
+## WhatsApp, one-click mails, rights, intelligence
+
+- **WhatsApp inbox** (Dokumente → "WhatsApp-Eingang"): every customer has an own number. Only released phone numbers may send. A clear meter photo is booked at once, an unclear one waits as a question ("Rückfrage") and nothing is booked before somebody confirms it. In the demo, "Zählerfoto senden" plays a message without WhatsApp.
+  Set-up in Meta for Developers: create the app, add WhatsApp and the numbers, subscribe the webhook `<PUBLIC_APP_URL>/api/whatsapp/webhook` to the field `messages`, enter the `WHATSAPP_*` values (`.env.example`), then assign number and Phone Number ID to the customer in the portal (as LORE).
+- **Autopilot**: prepared mails for the grid operator (last reading) and the bookkeeping (bill as attachment), sent with one click. The status shows sent, confirmed and overdue. Needs SMTP or Resend. Texts: [`shared/dispatchText.ts`](shared/dispatchText.ts).
+- **Accounts**: the owner invites up to two further admins, every admin creates employees with a role (`ROLE_RIGHTS` in [`shared/domain.ts`](shared/domain.ts)) and, if wanted, only some sites. The number of accounts per customer is `USERS_PER_CUSTOMER` in [`shared/plans.ts`](shared/plans.ts).
+- **LORE Intelligence** (Kosten): compares the customer's own sites with the same use per m², lists things to check and bundles contracts with a near deadline. Rules and limits: [`server/portfolio/Intelligence.ts`](server/portfolio/Intelligence.ts). It never shows market prices or promises savings, because the portal has no source for them.
+- **Power of attorney** (Anfragen → Vollmachten): one per site, signed on the screen, stored as PDF. The text is in [`shared/powerOfAttorney.ts`](shared/powerOfAttorney.ts); have a lawyer check it.
+
 ## Folder structure
 
 ```
@@ -102,12 +111,15 @@ server/
   db/                schema.ts (tables), client.ts (connection), seed.ts, migrations/, scripts/
   auth/              AuthService (login, session), sessionToken (HMAC cookie), password (scrypt)
   services/          one service per domain: Contract, Location, Invoice, ChangeRequest,
-                     Company, Employee, Invitation, PasswordReset, AiDocument, MeterReading, PortalQuery, Demo + AuditLog + inputs (zod)
+                     Company, Employee, Invitation, PasswordReset, AiDocument, MeterReading, PortalQuery, WhatsApp,
+                     Dispatch (one-click mails), PowerOfAttorney, Demo + AuditLog + inputs (zod)
   ai/                DocumentAnalyzer interface, Claude and Gemini implementations, demo implementation
   billing/           PlanLimits (enforces meters/users per plan; the plans themselves are in shared/plans.ts)
   portfolio/         PortfolioFigures: dashboard numbers, chart, deadlines, location figures – calculated from the contracts
                      MeterReadings: meter matching, real vs. estimated (Ableseart A–E), consumption, corrections
   storage/           FileCompressor: photos → WebP (max. 1600 px), PDFs → smaller scans inside (shrinkPdf) + Brotli
+  whatsapp/          WhatsApp Business Platform: receiving files, answers
+  pdf/               the signed power of attorney
   mail/              Mailer interface: ResendMailer (production) or LogMailer (development)
   http/              apiRoute(): session → validation → service → snapshot/error
 tests/               Vitest

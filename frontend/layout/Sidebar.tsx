@@ -1,125 +1,76 @@
-/** Left navigation: brand, company pill, menu, managed-service card and profile. */
+/** Left menu: brand, areas, help and, at the foot, the customer's own company ("White Label") with the signed-in person. */
 import Image from "next/image";
-import { Building2, ChevronRight, ChevronsUpDown, CircleHelp, LogOut, Smartphone } from "lucide-react";
-import { canPromptInstall, promptInstall } from "../pwa/installPrompt";
+import { Building2, ChevronsUpDown, CircleHelp, LogOut, Smartphone } from "lucide-react";
 import type { CompanyProfileDTO, ContactDTO, SessionDTO } from "@/shared/domain";
 import { Brand } from "../components/Brand";
 import { showMessage } from "../components/Messages";
+import type { Area, View } from "../navigation";
+import { canPromptInstall, promptInstall } from "../pwa/installPrompt";
 import { LegalLinks } from "../standalone/LegalLinks";
-import { LORE_NAVIGATION, NAVIGATION, type View } from "../navigation";
 
-/** "Jana Berg" → "JB". */
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("");
+/** Role of the signed-in person in one or two words. */
+function roleOf(session: SessionDTO): string {
+  if (session.accessMode === "service") return "LORE";
+  if (session.accessMode === "admin") return "Administrator";
+  return session.employeeRights && session.employeeRights.role !== "Individuell" ? session.employeeRights.role : session.customerRole;
 }
 
-/** Profile box: the signed-in person's name, with their role as subtitle. */
-function profileOf(session: SessionDTO): { initials: string; name: string; subtitle: string } {
-  const subtitle =
-    session.accessMode === "service" ? "LORE · Vollzugriff" : session.accessMode === "admin" ? "Kunden-Admin" : session.customerRole;
-  return { initials: initialsOf(session.displayName), name: session.displayName, subtitle };
+/** Who helps: the personal contact at LORE, if one is configured. */
+function showHelp(contact: ContactDTO | null): void {
+  const text = contact
+    ? ["Ihr persönlicher Ansprechpartner: " + contact.name, contact.phone, contact.email].filter(Boolean).join("\n")
+    : "Bitte wenden Sie sich an Ihr LORE Service-Team.";
+  showMessage(text, { title: "Hilfe & Support", tone: "info" });
 }
 
-/** Renders the sidebar; counters come from the current snapshot. */
-export function Sidebar({
-  open,
-  view,
-  session,
-  company,
-  contact,
-  contractCount,
-  openRequestCount,
-  onNavigate,
-  onEditCompany,
-  customerCount,
-  onLogout,
-}: {
+export function Sidebar({ open, areas, view, session, company, contact, counts, onNavigate, onOpenCompany, onLogout }: {
   /** Mobile drawer state. */
   open: boolean;
+  areas: Area[];
   view: View;
   session: SessionDTO;
   company: CompanyProfileDTO;
   contact: ContactDTO | null;
-  contractCount: number;
-  openRequestCount: number;
+  /** Things waiting in an area, by its label; 0 is not shown. */
+  counts: Record<string, number>;
   onNavigate: (view: View) => void;
-  onEditCompany: () => void;
-  /** LORE only: number of customers (shown on the "Kunden" entry). */
-  customerCount: number;
+  /** Customers: their company profile. LORE: the choice of another customer. */
+  onOpenCompany: () => void;
   /** Missing in the demo, which has no sign-in. */
   onLogout?: () => void;
 }) {
-  const profile = profileOf(session);
   const isService = session.accessMode === "service";
-  const navigation = isService ? [LORE_NAVIGATION, ...NAVIGATION] : NAVIGATION;
   return (
     <aside className={`sidebar ${open ? "open" : ""}`}>
       <Brand />
-      <button
-        className={`portfolio-pill ${isService ? "customer-switch" : ""}`}
-        onClick={isService ? () => onNavigate("Kunden") : onEditCompany}
-        title={isService ? "Kunde wechseln" : undefined}
-      >
-        {company.logo ? (
-          <Image src={company.logo} alt={`${company.name} Logo`} width={30} height={30} unoptimized />
-        ) : (
-          <Building2 size={16} />
-        )}
-        <div>
-          <span>{isService ? "Geöffneter Kunde" : "Portfolio"}</span>
-          <strong>{company.name}</strong>
-        </div>
-        {isService && <ChevronsUpDown size={15} className="switch-icon" />}
-      </button>
       <nav aria-label="Hauptnavigation">
-        {navigation.map(({ label, icon: Icon }) => (
-          <button key={label} className={view === label ? "active" : ""} onClick={() => onNavigate(label)}>
-            <Icon size={18} />
+        {areas.map(({ label, icon: Icon, pages }) => (
+          <button key={label} className={pages.some((page) => page.view === view) ? "active" : ""} onClick={() => onNavigate(pages[0].view)}>
+            <Icon size={19} strokeWidth={1.8} />
             <span>{label}</span>
-            {label === "Kunden" && <em>{customerCount}</em>}
-            {label === "Verträge" && <em>{contractCount}</em>}
-            {label === "Anträge" && <em>{openRequestCount}</em>}
+            {counts[label] > 0 && <em>{counts[label]}</em>}
           </button>
         ))}
       </nav>
-      <button
-        className="service-card"
-        onClick={() => showMessage("Vertragsüberwachung, Rechnungsprüfung und Energieoptimierung durch LORE.", { title: "Managed Service", tone: "info" })}
-      >
-        <strong>Managed Service</strong>
-        <span>
-          <i /> Betreuung aktiv
-        </span>
+      <button className="support install-app" onClick={() => (canPromptInstall() ? promptInstall() : window.location.assign("/app"))}>
+        <Smartphone size={17} /> App installieren
       </button>
-      <button
-        className="support install-app"
-        onClick={() => (canPromptInstall() ? promptInstall() : window.location.assign("/app"))}
-      >
-        <Smartphone size={18} /> App installieren
-      </button>
-      <button className="support" onClick={() =>
-          showMessage(contact ? ["Ihr persönlicher Ansprechpartner: " + contact.name, contact.phone, contact.email].filter(Boolean).join(" · ") : "Bitte wenden Sie sich an Ihr LORE Service-Team.", { title: "Hilfe & Support", tone: "info" })
-        }>
-        <CircleHelp size={18} /> Hilfe & Support
-      </button>
-      <button className="profile" onClick={() => onNavigate("Einstellungen")}>
-        <div>{profile.initials}</div>
-        <span>
-          <strong>{profile.name}</strong>
-          <small>{profile.subtitle}</small>
-        </span>
-        <ChevronRight size={16} />
+      <button className="support" onClick={() => showHelp(contact)}>
+        <CircleHelp size={17} /> Hilfe & Support
       </button>
       {onLogout && (
         <button className="support logout" onClick={onLogout}>
-          <LogOut size={18} /> Abmelden
+          <LogOut size={17} /> Abmelden
         </button>
       )}
+      <button className="company-foot" onClick={onOpenCompany} title={isService ? "Kunde wechseln" : "Unternehmensprofil"}>
+        {company.logo ? <Image src={company.logo} alt={`${company.name} Logo`} width={36} height={36} unoptimized /> : <Building2 size={18} />}
+        <span>
+          <strong>{company.name}</strong>
+          <small>{session.displayName}, {roleOf(session)}</small>
+        </span>
+        {isService && <ChevronsUpDown size={15} />}
+      </button>
       <LegalLinks />
     </aside>
   );

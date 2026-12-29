@@ -19,6 +19,7 @@ import { DEMO_FILE_NAMES } from "@/server/ai/DemoDocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
+import { ensureSiteVisible } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import { contracts, invoices, legalEntities, locations, tenants } from "@/server/db/schema";
 import { billDateOrToday, isoFromGerman } from "@/server/portfolio/MeterReadings";
@@ -26,7 +27,7 @@ import type { FileCompressor } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
 import { contractOfBill, entityOfBill } from "@/shared/billMatch";
 import { needsCheck, type ExtractedInvoice, type ExtractedLetter, type InvoiceScenario, type LetterType } from "@/shared/domain";
-import { LETTER_FIELDS } from "@/shared/letterChanges";
+import { ALREADY_CANCELLED, LETTER_FIELDS } from "@/shared/letterChanges";
 import { parseReadingWithUnit } from "@/shared/numbers";
 import { DENIED } from "@/shared/permissions";
 import { addressKey } from "@/shared/text";
@@ -47,16 +48,23 @@ export class AiDocumentService {
 
   /** Step 2 of the invoice wizard: let the AI read the bill. */
   async analyzeInvoice(principal: Principal, file: UploadedDocument | null, scenario: InvoiceScenario): Promise<InvoiceAnalysis> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    AiDocumentService.ensureMayAnalyze(principal);
     const data = await this.analyzer.analyzeInvoice({ file, scenario });
     return { fileName: file?.name ?? DEMO_FILE_NAMES.invoice[scenario], data };
   }
 
   /** Recognise a supplier letter. */
   async analyzeLetter(principal: Principal, file: UploadedDocument | null, declaredType: LetterType): Promise<LetterAnalysis> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    AiDocumentService.ensureMayAnalyze(principal);
     const result = await this.analyzer.analyzeLetter({ file, declaredType });
     return { fileName: file?.name ?? DEMO_FILE_NAMES.letter, result };
+  }
+
+  /** Reading a document with the AI needs both rights: uploading and using the AI. */
+  private static ensureMayAnalyze(principal: Principal): void {
+    const caps = capabilities(principal);
+    ensureAllowed(caps.canUpload, DENIED.noUpload);
+    ensureAllowed(caps.usesAi, DENIED.noAi);
   }
 
   /** Step 3 of the invoice wizard: store the reviewed values in one transaction. */
@@ -81,6 +89,7 @@ export class AiDocumentService {
       }
       // The building of the contract wins over the wording on the bill.
       const data = { ...input.data, site: known?.site || input.data.site || (await AiDocumentService.siteAt(db, tenantId, input.data.address)) };
+      await ensureSiteVisible(db, principal, data.site, "Diese Rechnung gehört zu keinem Ihrer Objekte.");
 
       const created = known ? null : await this.createContractFromInvoice(db, principal, data, matchedEntity?.email ?? data.email);
       const contractId = (known ?? created)!.id;
@@ -168,7 +177,10 @@ export class AiDocumentService {
         if (input.changes.meter) await ContractService.assertMeterFree(db, principal.tenantId, input.changes.meter, contract.id);
         await db
           .update(contracts)
-          .set(Object.fromEntries(changed.map(({ key }) => [key, input.changes[key]])))
+          .set({
+            ...Object.fromEntries(changed.map(({ key }) => [key, input.changes[key]])),
+            ...(input.changes.cancellation === ALREADY_CANCELLED ? { cancellationState: "Gekündigt" as const } : {}),
+          })
           .where(eq(contracts.id, contract.id));
       }
       const note = [

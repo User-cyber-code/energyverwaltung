@@ -12,6 +12,10 @@ export type OutgoingMail = {
   to: string;
   subject: string;
   text: string;
+  /** Files sent along, e.g. a bill as PDF. */
+  attachments?: { fileName: string; mediaType: string; bytes: Uint8Array }[];
+  /** Where the recipient's answer goes; without it, to the sender's mailbox. */
+  replyTo?: string;
 };
 
 export interface Mailer {
@@ -27,7 +31,8 @@ export class LogMailer implements Mailer {
 
   /** Writes the mail (including links) to the server log instead of sending it. */
   async send(mail: OutgoingMail): Promise<void> {
-    console.info(`[mail] to=${mail.to} subject="${mail.subject}"\n${mail.text}`);
+    const files = (mail.attachments ?? []).map((file) => `\n[attachment] ${file.fileName}`).join("");
+    console.info(`[mail] to=${mail.to} subject="${mail.subject}"\n${mail.text}${files}`);
   }
 }
 
@@ -45,7 +50,14 @@ export class ResendMailer implements Mailer {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: this.from, to: [mail.to], subject: mail.subject, text: mail.text }),
+      body: JSON.stringify({
+        from: this.from,
+        to: [mail.to],
+        subject: mail.subject,
+        text: mail.text,
+        ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+        attachments: mail.attachments?.map((file) => ({ filename: file.fileName, content: Buffer.from(file.bytes).toString("base64") })),
+      }),
     });
     if (!response.ok) throw new Error(`Resend answered ${response.status}`);
   }

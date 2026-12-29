@@ -1,8 +1,8 @@
 /** Contract detail popup with the role-specific actions. */
 import { useState } from "react";
-import { Camera, ClipboardCheck, FileText, Image as ImageIcon, Pencil, Plus, Trash2 } from "lucide-react";
+import { Camera, ClipboardCheck, FileText, Image as ImageIcon, MessageSquareText, Pencil, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { needsCheck, READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
+import { needsCheck, READING_KIND_LABELS, type ContactDTO, type ContractDTO, type ContractFileDTO, type DeadlineDTO, type InvoiceDTO, type MeterReadingDTO } from "@/shared/domain";
 import { formatReading } from "@/shared/numbers";
 import type { ReadingCheckFields, ReadingCorrectionFields } from "../api/portalApi";
 import { BillFiles } from "../components/BillFiles";
@@ -25,6 +25,9 @@ function readingHistory(readings: MeterReadingDTO[], contractId: number) {
   return rows.reverse();
 }
 
+/** From here on a deadline is shown with its days. */
+const NEAR_DEADLINE_DAYS = 90;
+
 /** Read-only contract details plus edit/delete/add-meter actions. */
 export function ContractDetailDialog({
   contract,
@@ -45,6 +48,9 @@ export function ContractDetailDialog({
   onEdit,
   onDelete,
   onAddSupplyPoint,
+  deadline,
+  canRequestChanges,
+  onRequestChange,
 }: {
   contract: ContractDTO | null;
   /** All readings of the company; the dialog shows those of this meter. */
@@ -71,6 +77,11 @@ export function ContractDetailDialog({
   onEdit: (contract: ContractDTO) => void;
   onDelete: (contract: ContractDTO) => void;
   onAddSupplyPoint: (address: string) => void;
+  /** Next deadline of this contract, if there is one. */
+  deadline: DeadlineDTO | undefined;
+  /** Customers ask LORE; LORE edits the contract itself. */
+  canRequestChanges: boolean;
+  onRequestChange: (contract: ContractDTO) => void;
 }) {
   /** Photo reading whose correction fields are open. */
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -81,26 +92,27 @@ export function ContractDetailDialog({
         <DialogHeader>
           <DialogTitle>{contract?.site}</DialogTitle>
           <DialogDescription>
-            {contract?.address} · {contract?.number}
+            {contract?.type}, {contract?.address}. Vertrag {contract?.number}
           </DialogDescription>
         </DialogHeader>
-        <div className="contract-hero">
-          <div>
-            <span>{contract?.type} · Anbieter</span>
-            <strong>{contract?.provider}</strong>
-          </div>
-          <b>{contract?.status}</b>
+        <div className="badges">
+          <b className={`badge ${contract?.status === "Aktiv" ? "good" : "warn"}`}>{contract?.status === "Aktiv" ? "Aktiver Vertrag" : contract?.status}</b>
+          {deadline && <b className={`badge ${deadline.days <= NEAR_DEADLINE_DAYS ? "warn" : ""}`}>{deadline.days <= NEAR_DEADLINE_DAYS ? `Frist in ${deadline.days} Tagen` : "Frist im Blick"}</b>}
+        </div>
+        <div className="price-tiles">
+          <div><span>Arbeitspreis</span><strong>{contract?.price || "offen"}</strong><small>je kWh, Vertragstarif</small></div>
+          <div><span>Grundpreis</span><strong>{contract?.base || "offen"}</strong><small>pro Monat</small></div>
         </div>
         <div className="detail-grid">
-          <Detail label="Arbeitspreis" value={`${contract?.price} / kWh`} />
-          <Detail label="Grundpreis" value={`${contract?.base} / Monat`} />
+          <Detail label="Anbieter" value={contract?.provider || ""} />
+          <Detail label="Kündigungsstatus" value={contract?.cancellationState || ""} />
           <Detail label="Zählernummer" value={contract?.meter || ""} />
           <Detail label="MaLo-ID" value={contract?.malo || ""} />
           <Detail label="Verbrauch pro Jahr" value={contract?.consumption || ""} />
-          <Detail label="Monatlicher Abschlag" value={contract?.cost || ""} />
-          <Detail label="Vertragsbeginn" value={contract?.start || ""} />
-          <Detail label="Vertragsende" value={contract?.end || ""} />
+          <Detail label="Abschlagsplan" value={contract?.cost ? `${contract.cost} / Monat` : ""} />
+          <Detail label="Vertragslaufzeit" value={[contract?.start, contract?.end].filter(Boolean).join(" bis ")} />
           <Detail label="Kündigungsfrist" value={contract?.cancellation || ""} />
+          <Detail label="Netzbetreiber" value={contract?.gridOperator || "nicht eingetragen"} />
         </div>
         {files.filter((file) => file.contractId === contract?.id).map((file) => (
           <div className="contract-file-row" key={file.id}>
@@ -189,12 +201,17 @@ export function ContractDetailDialog({
           </div>
         )}
         <div className="dialog-actions">
+          {canRequestChanges && (
+            <button className="request-change-action" onClick={() => contract && onRequestChange(contract)}>
+              <MessageSquareText size={16} /> Änderung bei LORE anfragen
+            </button>
+          )}
           {canDirectEdit && (
             <>
               <button onClick={() => contract && onEdit(contract)}>
                 <Pencil size={16} /> Vertrag bearbeiten
               </button>
-              <button onClick={() => contract && onDelete(contract)}>
+              <button className="delete-contract" onClick={() => contract && onDelete(contract)}>
                 <Trash2 size={16} /> Vertrag löschen
               </button>
             </>

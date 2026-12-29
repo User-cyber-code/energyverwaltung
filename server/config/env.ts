@@ -42,6 +42,10 @@ const envSchema = z.object({
   /** Google shows its app password in groups of four; the spaces are not part of it. */
   SMTP_PASSWORD: z.string().optional().transform((v) => v?.replace(/\s/g, "") || undefined),
   MAIL_FROM: z.string().optional().transform((v) => v || undefined),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional().transform((v) => v?.trim() || undefined),
+  WHATSAPP_APP_SECRET: z.string().optional().transform((v) => v?.trim() || undefined),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional().transform((v) => v?.trim() || undefined),
+  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v23.0"),
   PLAY_STORE_URL: z.string().optional().transform((v) => v || undefined),
   APP_STORE_URL: z.string().optional().transform((v) => v || undefined),
   ANDROID_APK_URL: z.string().optional().transform((v) => v || undefined),
@@ -57,6 +61,16 @@ export type NativeAppIdentity = {
   androidCertSha256: string | undefined;
   /** "<TeamID>.<bundle id>" from the Apple Developer account. */
   iosAppId: string | undefined;
+};
+
+/** Access data of the WhatsApp Cloud API (Meta for Developers → your app → WhatsApp). */
+export type WhatsAppSettings = {
+  accessToken: string | undefined;
+  /** Proves that a webhook call comes from Meta; without it every call is refused. */
+  appSecret: string | undefined;
+  /** Freely chosen text, entered once at Meta when the webhook is set up. */
+  verifyToken: string | undefined;
+  graphVersion: string;
 };
 
 /** Where users can get the mobile app (each link is optional until published). */
@@ -90,6 +104,7 @@ export type AppConfig = {
   /** Resend.com API key. */
   resendApiKey: string | undefined;
   mailFrom: string;
+  whatsapp: WhatsAppSettings;
   appDownloads: AppDownloadLinks;
   nativeApp: NativeAppIdentity;
 };
@@ -134,6 +149,12 @@ export function getConfig(): AppConfig {
         : undefined,
     resendApiKey: env.RESEND_API_KEY,
     mailFrom: env.MAIL_FROM ?? `LORE Energy <${env.SMTP_USER ?? "portal@lore-energy.de"}>`,
+    whatsapp: {
+      accessToken: env.WHATSAPP_ACCESS_TOKEN,
+      appSecret: env.WHATSAPP_APP_SECRET,
+      verifyToken: env.WHATSAPP_VERIFY_TOKEN,
+      graphVersion: env.WHATSAPP_GRAPH_VERSION,
+    },
     appDownloads: {
       playStoreUrl: env.PLAY_STORE_URL,
       appStoreUrl: env.APP_STORE_URL,

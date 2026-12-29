@@ -5,7 +5,7 @@
  * uses exactly the same functions to *enforce* them. Never duplicate a rule in
  * a component or a service – add it here.
  */
-import type { AccessMode, CustomerRole, EmployeeRights, SessionDTO } from "./domain";
+import type { AccessMode, CustomerRole, SessionDTO } from "./domain";
 
 /** The minimal identity information the rules need. */
 export type Actor = Pick<SessionDTO, "accessMode" | "customerRole" | "employeeRights">;
@@ -24,6 +24,26 @@ export type Capabilities = {
   canCheckReadings: boolean;
   /** May create, change and deactivate employee accounts. */
   canManageEmployees: boolean;
+  /** Sees the overview with figures and deadlines. */
+  seesDashboard: boolean;
+  /** Sees contracts, meters and sites ("Portfolio"). */
+  seesPortfolio: boolean;
+  /** Sees bills, costs and LORE's own invoices ("Buchhaltung"). */
+  seesAccounting: boolean;
+  /** Sees company data and the activity log. */
+  seesSettings: boolean;
+  /** May have bills and letters read by the AI. */
+  usesAi: boolean;
+  /** May record meter readings by photo. */
+  canReadMeters: boolean;
+  /** May ask LORE to change something, and send readings to the grid operator. */
+  canRequestChanges: boolean;
+  /** May sign a power of attorney for the company; never LORE itself. */
+  canSignForCompany: boolean;
+  /** May send a bill to the bookkeeping with one click. */
+  canSendBills: boolean;
+  /** Sites the actor is limited to; null = all sites of the company. */
+  locationIds: number[] | null;
 };
 
 const EDITING_ROLES: readonly CustomerRole[] = ["Administrator", "Bearbeiter"];
@@ -34,15 +54,29 @@ export function capabilitiesOf(actor: Actor): Capabilities {
   const isService = actor.accessMode === "service";
   const isAdmin = actor.accessMode === "admin";
   const privileged = isService || isAdmin;
-  const rights: EmployeeRights | null = actor.employeeRights;
+  const rights = actor.employeeRights;
+  const has = (role: readonly CustomerRole[]) => role.includes(actor.customerRole);
+  /** Areas are open to everybody except employees without the right. */
+  const sees = (right: boolean | undefined) => privileged || (right ?? true);
+  const canUpload = privileged || (rights ? rights.invoicesUpload : has(UPLOADING_ROLES));
 
   return {
     isService,
     isAdmin,
-    canDirectEdit: privileged || (rights ? rights.contractsEdit : EDITING_ROLES.includes(actor.customerRole)),
-    canUpload: privileged || (rights ? rights.invoicesUpload : UPLOADING_ROLES.includes(actor.customerRole)),
+    canDirectEdit: privileged || (rights ? rights.contractsEdit : has(EDITING_ROLES)),
+    canUpload,
     canCheckReadings: privileged,
     canManageEmployees: privileged,
+    seesDashboard: sees(rights?.dashboard),
+    seesPortfolio: sees(rights?.contractsView),
+    seesAccounting: sees(rights?.invoicesView),
+    seesSettings: sees(rights?.settingsView),
+    usesAi: sees(rights?.aiUse),
+    canReadMeters: privileged || (rights ? rights.meterPhotos : has(UPLOADING_ROLES)),
+    canRequestChanges: privileged || (rights ? rights.requests || rights.contractsEdit : has(EDITING_ROLES)),
+    canSignForCompany: isAdmin || (!isService && (rights ? rights.contractsEdit && rights.role === "Geschäftsführung" : actor.customerRole === "Administrator")),
+    canSendBills: canUpload && sees(rights?.invoicesView),
+    locationIds: privileged ? null : rights?.locationIds ?? null,
   };
 }
 
@@ -60,5 +94,11 @@ export const DENIED = {
   serviceOnly: "Diese Aktion ist dem LORE Service-Team vorbehalten.",
   checkByAdmin: "Zählerstände aus Rechnungen bestätigt der Administrator oder das LORE Service-Team.",
   customerOnly: "Diese Anfrage stellt der Kunde selbst.",
+  noAi: "Ihre Rolle darf die KI-Auswertung nicht nutzen.",
+  noArea: "Dieser Bereich ist für Ihre Rolle nicht freigegeben.",
+  noMeterPhotos: "Ihre Rolle darf keine Zählerstände erfassen.",
+  noSignature: "Eine Vollmacht unterschreiben nur Administratoren und die Geschäftsführung des Kunden.",
+  noRequests: "Ihre Rolle darf keine Änderungsanfragen stellen.",
+  ownerOnly: "Weitere Administratoren legt nur der Hauptzugang des Unternehmens oder LORE an.",
   adminOnly: "Nur der Kunden-Administrator und der LORE-Konzernzugang dürfen Mitarbeiterrechte verändern.",
 } as const;

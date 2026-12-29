@@ -14,6 +14,16 @@ describe("capabilitiesOf", () => {
       canUpload: true,
       canCheckReadings: true,
       canManageEmployees: true,
+      seesDashboard: true,
+      seesPortfolio: true,
+      seesAccounting: true,
+      seesSettings: true,
+      usesAi: true,
+      canReadMeters: true,
+      canRequestChanges: true,
+      canSignForCompany: false, // only the customer signs
+      canSendBills: true,
+      locationIds: null,
     });
   });
 

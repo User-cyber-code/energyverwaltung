@@ -7,6 +7,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { formatDate } from "@/server/core/format";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
+import { ensureAccounting, ensureSiteVisible, visibleSites } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import { changeRequests, invoices, meterReadings, storedFiles } from "@/server/db/schema";
 import type { Mailer } from "@/server/mail/Mailer";
@@ -44,6 +45,7 @@ export class InvoiceService {
       : { file: input.file, site: input.site, date: input.date || formatDate(new Date()), amount: "0,00 €", state: "Neu" };
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
+      await ensureSiteVisible(db, principal, values.site, "Bitte eines Ihrer Objekte als Standort wählen.");
       await db.insert(invoices).values({ ...values, tenantId: principal.tenantId });
       await AuditLog.record(db, principal, "Dokument hinzugefügt", values.file);
     });
@@ -108,13 +110,15 @@ export class InvoiceService {
 
   /** All bills of a year (or of every year) that have a file, as ZIP with one PDF per bill. */
   async downloadArchive(principal: Principal, year: string): Promise<StreamedDownload> {
+    ensureAccounting(principal);
     const withFile = this.db.select({ id: storedFiles.invoiceId }).from(storedFiles).where(eq(storedFiles.tenantId, principal.tenantId));
     const rows = await this.db
       .select()
       .from(invoices)
       .where(and(eq(invoices.tenantId, principal.tenantId), inArray(invoices.id, withFile)))
       .orderBy(asc(invoices.id));
-    const chosen = filterInvoicesByYear(rows, year);
+    const isVisible = await visibleSites(this.db, principal);
+    const chosen = filterInvoicesByYear(rows, year).filter((row) => isVisible(row.site));
     if (chosen.length === 0) throw new NotFoundError("Für diese Auswahl ist keine Rechnung mit Datei gespeichert.");
     return {
       fileName: `Rechnungen_${year === ALL_YEARS ? "alle_Jahre" : year}.zip`,
@@ -160,11 +164,13 @@ export class InvoiceService {
 
   /** Loads a document of the principal's tenant or throws NotFoundError. */
   private async requireOwned(db: Database, principal: Principal, id: number) {
+    ensureAccounting(principal);
     const [row] = await db
       .select()
       .from(invoices)
       .where(and(eq(invoices.id, id), eq(invoices.tenantId, principal.tenantId)));
     if (!row) throw new NotFoundError("Dokument nicht gefunden.");
+    await ensureSiteVisible(db, principal, row.site, "Dokument nicht gefunden.");
     return row;
   }
 }

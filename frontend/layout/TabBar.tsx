@@ -1,34 +1,36 @@
-/** Phone only: the most used entries at the lower edge, within reach of the thumb. */
-import { Camera, FileText, LayoutDashboard, Menu, WalletCards } from "lucide-react";
-import type { View } from "../navigation";
+/** Phone only: the most used pages at the lower edge, within reach of the thumb. */
+import { Camera, Menu } from "lucide-react";
+import type { Area, View } from "../navigation";
 
-/** "Mehr" opens the full sidebar; the photo button is missing for people who may not upload. */
-export function TabBar({ view, onNavigate, onPhoto, onToggleMenu }: {
+/** Two areas beside the photo button on each side, "Mehr" is one of them. */
+const SHOWN_AREAS = 3;
+
+export function TabBar({ areas, view, onNavigate, onPhoto, onToggleMenu }: {
+  areas: Area[];
   view: View;
   onNavigate: (view: View) => void;
+  /** Missing for people who may not record readings. */
   onPhoto?: () => void;
   onToggleMenu: () => void;
 }) {
-  /** One entry that leads to a view. */
-  const tab = (target: View, label: string, Icon: typeof Menu) => (
-    <button className={view === target ? "active" : ""} onClick={() => onNavigate(target)}>
-      <Icon size={22} />
+  const tabs = areas.filter((area) => area.label !== "Kunden").slice(0, SHOWN_AREAS).map(({ label, icon: Icon, pages }) => (
+    <button key={label} className={pages.some((page) => page.view === view) ? "active" : ""} onClick={() => onNavigate(pages[0].view)}>
+      <Icon size={22} strokeWidth={1.8} />
       {label}
     </button>
-  );
+  ));
   return (
     <nav className="tab-bar" aria-label="Schnellzugriff">
-      {tab("Dashboard", "Start", LayoutDashboard)}
-      {tab("Verträge", "Verträge", FileText)}
+      {tabs.slice(0, 2)}
       {onPhoto && (
         <button className="tab-photo" onClick={onPhoto}>
-          <Camera size={22} />
+          <Camera size={22} strokeWidth={1.8} />
           Foto
         </button>
       )}
-      {tab("Rechnungen", "Rechnung", WalletCards)}
+      {tabs.slice(2)}
       <button className="mobile-menu" onClick={onToggleMenu}>
-        <Menu size={22} />
+        <Menu size={22} strokeWidth={1.8} />
         Mehr
       </button>
     </nav>

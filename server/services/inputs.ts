@@ -6,19 +6,31 @@ import type { LetterField } from "@/shared/letterChanges";
 import { ALL_YEARS } from "@/shared/invoiceYears";
 import { isoFromGerman } from "@/server/portfolio/MeterReadings";
 import { DEFAULT_PLAN_ID, PLAN_IDS } from "@/shared/plans";
+import { parseGermanNumber } from "@/shared/numbers";
+import { normalizePhone } from "@/shared/phone";
+import { REQUESTABLE_FIELDS } from "@/shared/recordFields";
 import { z } from "zod";
 import {
   ACCESS_MODES,
+  CANCELLATION_STATES,
   CUSTOMER_ROLES,
+  EMPLOYEE_ROLES,
   ENERGY_TYPES,
   INVOICE_SCENARIOS,
   LETTER_TYPES,
   READING_KINDS,
+  REQUEST_URGENCIES,
+  WHATSAPP_ROLES,
 } from "@/shared/domain";
 
 const text = z.string().trim().max(500).default("");
 /** Required, trimmed text field with a German error message. */
 const requiredText = (message: string) => z.string().trim().min(1, message).max(500);
+const EMAIL_MESSAGE = "Bitte eine gültige E-Mail-Adresse eintragen.";
+/** E-mail address, or empty while it is not known yet. */
+const optionalEmail = z.union([z.literal(""), z.string().trim().toLowerCase().email(EMAIL_MESSAGE)]).default("");
+/** Sites a person is limited to; null = all sites. */
+const locationIds = z.array(z.number().int().positive()).max(5000).nullable().default(null);
 
 export const contractInput = z.object({
   number: requiredText("Bitte eine Vertragsnummer eintragen."),
@@ -36,6 +48,9 @@ export const contractInput = z.object({
   end: text,
   cancellation: text,
   status: z.string().trim().default("Aktiv"),
+  cancellationState: z.enum(CANCELLATION_STATES).default("Nicht gekündigt"),
+  gridOperator: text,
+  gridEmail: optionalEmail,
 });
 export type ContractInput = z.infer<typeof contractInput>;
 
@@ -47,6 +62,13 @@ export const locationInput = z.object({
   contact: text,
   phone: text,
   email: text,
+  /** Entered as text ("1.250,5"); empty = unknown. */
+  areaM2: z
+    .union([z.number(), z.string()])
+    .nullish()
+    .transform((value) => (typeof value === "string" ? parseGermanNumber(value) : value ?? null))
+    .refine((value) => value === null || (value > 0 && value < 10_000_000), "Bitte die Fläche in m² als Zahl eintragen."),
+  usage: text,
 });
 export type LocationInput = z.infer<typeof locationInput>;
 
@@ -93,6 +115,7 @@ export const companyProfileInput = z.object({
     .string()
     .max(MAX_LOGO_DATA_URL, "Das Logo darf maximal 1 MB groß sein.")
     .refine((v) => v === "" || /^data:image\/(png|jpeg|webp);base64,/.test(v), "Bitte ein PNG-, JPG- oder WebP-Logo auswählen."),
+  billEmail: optionalEmail,
 });
 export type CompanyProfileInput = z.infer<typeof companyProfileInput>;
 
@@ -116,9 +139,89 @@ export const employeeInput = z.object({
     invoicesUpload: z.boolean(),
     aiUse: z.boolean(),
     settingsView: z.boolean(),
+    role: z.enum(EMPLOYEE_ROLES),
+    locationIds,
+    meterPhotos: z.boolean(),
+    requests: z.boolean(),
   }),
 });
 export type EmployeeInput = z.infer<typeof employeeInput>;
+
+/** A further admin account of the company. */
+export const adminAccountInput = employeeInput.omit({ rights: true, password: true });
+export type AdminAccountInput = z.infer<typeof adminAccountInput>;
+
+// ── WhatsApp ────────────────────────────────────────────────────────────────
+
+/** LORE assigns the customer's own number. */
+export const whatsAppNumberInput = z.object({
+  number: z.string().trim().max(40),
+  /** "Phone number ID" from Meta; digits only. */
+  phoneId: z.string().trim().regex(/^\d*$/, "Die Phone Number ID von Meta besteht nur aus Ziffern."),
+});
+export type WhatsAppNumberInput = z.infer<typeof whatsAppNumberInput>;
+
+/** Somebody who may send photos by WhatsApp. */
+export const whatsAppContactInput = z.object({
+  id: z.number().int().positive().optional(),
+  name: requiredText("Bitte den Namen eintragen."),
+  role: z.enum(WHATSAPP_ROLES),
+  /** "0151 23456789" and "+49 151 23456789" both become "4915123456789". */
+  phone: z.string().transform(normalizePhone).refine((phone) => /^\d{8,15}$/.test(phone), "Bitte eine gültige Handynummer eintragen."),
+  locationIds,
+  active: z.boolean().default(true),
+});
+export type WhatsAppContactInput = z.infer<typeof whatsAppContactInput>;
+
+/** Answer to a question of the inbox: which meter, and for a meter photo the checked value. */
+export const whatsAppAnswerInput = z.object({
+  contractId: z.number().int().positive({ error: "Bitte einen Zählpunkt wählen." }),
+  value: z.number().min(0).optional(),
+});
+export type WhatsAppAnswerInput = z.infer<typeof whatsAppAnswerInput>;
+
+/** Demo: which sample photo arrives from whom. */
+export const whatsAppSampleInput = z.object({ contactId: z.number().int().positive(), isClear: z.boolean() });
+
+// ── One-click mails, change requests, powers of attorney ────────────────────
+
+/** Grid operator of a meter. */
+export const gridOperatorInput = z.object({
+  gridOperator: requiredText("Bitte den Netzbetreiber eintragen."),
+  gridEmail: z.string().trim().toLowerCase().email(EMAIL_MESSAGE),
+});
+export type GridOperatorInput = z.infer<typeof gridOperatorInput>;
+
+/** What the user does with a mail that was sent. */
+export const dispatchActionInput = z.object({ action: z.enum(["erinnern", "bestaetigen"]) });
+
+/** The customer asks LORE to change one value of a contract. */
+export const contractChangeInput = z.object({
+  contractId: z.coerce.number().int().positive(),
+  field: z.enum(REQUESTABLE_FIELDS),
+  newValue: requiredText("Bitte den neuen Wert eintragen.").max(300),
+  reason: z.string().trim().max(2000).default(""),
+  urgency: z.enum(REQUEST_URGENCIES).default("Normal"),
+});
+export type ContractChangeInput = z.infer<typeof contractChangeInput>;
+
+/** Contracts LORE should get offers for. */
+export const offerRequestInput = z.object({ contractIds: z.array(z.number().int().positive()).min(1).max(500) });
+export type OfferRequestInput = z.infer<typeof offerRequestInput>;
+
+const MAX_SIGNATURE_DATA_URL = 400_000;
+
+/** A power of attorney signed on the screen. */
+export const powerOfAttorneyInput = z.object({
+  locationId: z.number().int().positive({ error: "Bitte ein Objekt wählen." }),
+  signerName: requiredText("Bitte den Namen der unterschreibenden Person eintragen.").max(120),
+  signerRole: requiredText("Bitte die Funktion eintragen, z. B. Geschäftsführung.").max(120),
+  signature: z
+    .string()
+    .max(MAX_SIGNATURE_DATA_URL)
+    .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, "Bitte im Feld unterschreiben."),
+});
+export type PowerOfAttorneyInput = z.infer<typeof powerOfAttorneyInput>;
 
 export const extractedInvoiceInput = z.object({
   /** Not needed when the contract is known (see entityOfBill). */

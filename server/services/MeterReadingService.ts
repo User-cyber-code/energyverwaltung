@@ -29,6 +29,7 @@ import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAna
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
+import { ensureAccounting, ensureSiteVisible, visibleSites } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import { contracts, invoices, meterReadings, storedFiles } from "@/server/db/schema";
 import {
@@ -49,6 +50,7 @@ import {
   READING_KIND_LABELS,
   type BillReadingCheck,
   type EnergyType,
+  type ExtractedMeterPhoto,
   type BillReadingOutcome,
   type MatchedMeter,
   type MeterMismatch,
@@ -103,6 +105,9 @@ type NewReading = {
 /** Differences below 1 kWh are rounding, not a wrong bill. */
 const MIN_CORRECTION = 1;
 
+/** Below this confidence (0–100) a reading that nobody has looked at is not booked. */
+const SURE_CONFIDENCE = 80;
+
 export class MeterReadingService {
   constructor(
     private readonly db: Database,
@@ -111,14 +116,47 @@ export class MeterReadingService {
     private readonly changeRequests: ChangeRequestService,
   ) {}
 
-  /** Reads a meter photo and stores photo + reading with the matching meter. */
+  /** Reads a meter photo with the AI and stores photo + reading with the matching meter. */
   async recordPhoto(principal: Principal, photo: UploadedDocument, options: MeterUploadOptions): Promise<PhotoReadingOutcome> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    ensureAllowed(capabilities(principal).canReadMeters, DENIED.noMeterPhotos);
     if (!photo.mediaType.startsWith("image/")) throw new ValidationError("Bitte ein Foto des Zählers (JPG, PNG oder WebP) hochladen.");
+    const extracted = await this.analyzer.analyzeMeterPhoto(photo);
+    return this.bookPhoto(principal, photo, extracted, options);
+  }
+
+  /** Only reads the photo; nothing is stored. */
+  readPhoto(photo: UploadedDocument): Promise<ExtractedMeterPhoto> {
+    return this.analyzer.analyzeMeterPhoto(photo);
+  }
+
+  /**
+   * Looks for reasons not to book what the AI read without asking somebody:
+   * unknown meter, digits hard to read, or a value that does not fit the
+   * meter's history. Returns the question for the portal, or null.
+   */
+  async doubtAbout(principal: Principal, extracted: ExtractedMeterPhoto): Promise<{ question: string; contract: ContractRow | null } | null> {
+    const target = await this.target(principal, {}, extracted.meterNumbers);
+    if (target.status !== "ok" || target.meter.kind !== "existing") {
+      return { question: "Diese Zählernummer gehört zu keinem Ihrer Zählpunkte. Zu welchem Zähler gehört das Foto?", contract: null };
+    }
+    const { contract } = target.meter;
+    if (extracted.confidence < SURE_CONFIDENCE) {
+      return { question: "Die Ziffern sind schlecht zu erkennen. Bitte den Zählerstand mit dem Foto vergleichen.", contract };
+    }
+    const today = MeterReadingService.today();
+    const previous = previousReading((await this.readingsOf(this.db, contract.id)).filter((r) => !isEstimate(r.kind)), today);
+    const change = previous && consumptionBetween(previous, { readOn: today, value: extracted.reading });
+    if (change?.warning) {
+      return { question: `Der Stand ist kleiner als am ${germanFromIso(previous!.readOn)} (${formatReading(previous!.value)} ${extracted.unit}). Bitte mit dem Foto vergleichen.`, contract };
+    }
+    return null;
+  }
+
+  /** Stores photo and reading with the matching meter. */
+  async bookPhoto(principal: Principal, photo: UploadedDocument, extracted: ExtractedMeterPhoto, options: MeterUploadOptions): Promise<PhotoReadingOutcome> {
+    ensureAllowed(capabilities(principal).canReadMeters, DENIED.noMeterPhotos);
     const readOn = options.readOn ?? MeterReadingService.today();
     MeterReadingService.ensureNotFuture(readOn);
-
-    const extracted = await this.analyzer.analyzeMeterPhoto(photo);
     const target = await this.target(principal, options, extracted.meterNumbers);
     if (target.status !== "ok") return { ...target, extracted };
     const compressed = await this.compressor.compress(photo);
@@ -169,7 +207,7 @@ export class MeterReadingService {
 
   /** Corrects the day and/or value of a photo reading; returns the consumption calculated anew. */
   async correct(principal: Principal, readingId: number, input: ReadingCorrectionInput): Promise<ReadingFigures> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    ensureAllowed(capabilities(principal).canReadMeters, DENIED.noMeterPhotos);
     if (input.readOn) MeterReadingService.ensureNotFuture(input.readOn);
     return this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
@@ -180,6 +218,7 @@ export class MeterReadingService {
         .where(and(eq(meterReadings.id, readingId), eq(meterReadings.tenantId, principal.tenantId)));
       if (!found) throw new NotFoundError("Zählerstand nicht gefunden.");
       const { reading, contract } = found;
+      await ensureSiteVisible(db, principal, contract.site, "Zählerstand nicht gefunden.");
       if (reading.source !== "foto") throw new ValidationError("Nur Zählerstände aus Zählerfotos können geändert werden.");
       const { readOn = reading.readOn, value = reading.value } = input;
       if (reading.readOn === readOn && reading.value === value) return this.figuresOf(db, reading);
@@ -224,7 +263,7 @@ export class MeterReadingService {
 
   /** Deletes a photo reading together with its photo. Readings of a bill go with the bill. */
   async remove(principal: Principal, readingId: number): Promise<void> {
-    ensureAllowed(capabilities(principal).canUpload, DENIED.noUpload);
+    ensureAllowed(capabilities(principal).canReadMeters, DENIED.noMeterPhotos);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const [reading] = await db
@@ -232,6 +271,7 @@ export class MeterReadingService {
         .from(meterReadings)
         .where(and(eq(meterReadings.id, readingId), eq(meterReadings.tenantId, principal.tenantId)));
       if (!reading) throw new NotFoundError("Zählerstand nicht gefunden.");
+      await ContractService.requireOwned(db, principal, reading.contractId);
       if (reading.source !== "foto" && reading.fileId) throw new ValidationError("Dieser Zählerstand gehört zu einer Rechnung. Bitte die Rechnung löschen.");
       await db.delete(meterReadings).where(eq(meterReadings.id, readingId));
       if (reading.fileId) await db.delete(storedFiles).where(eq(storedFiles.id, reading.fileId));
@@ -373,6 +413,10 @@ export class MeterReadingService {
       .from(storedFiles)
       .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId)));
     if (!row) throw new NotFoundError("Datei nicht gefunden.");
+    if (row.kind === "bill") ensureAccounting(principal);
+    if (row.contractId) await ContractService.requireOwned(this.db, principal, row.contractId);
+    // Files without a contract (inbox, powers of attorney …) are for people who see the whole company.
+    else ensureAllowed(!capabilities(principal).locationIds, DENIED.noArea);
     return unpackFile(row);
   }
 
@@ -387,7 +431,8 @@ export class MeterReadingService {
    *  - otherwise "unmatched" (ask the user) or "quota_full" (offer the request).
    */
   private async target(principal: Principal, options: MeterUploadOptions, numbers: string[]): Promise<Target> {
-    const rows = await this.db.select().from(contracts).where(eq(contracts.tenantId, principal.tenantId));
+    const isVisible = await visibleSites(this.db, principal);
+    const rows = (await this.db.select().from(contracts).where(eq(contracts.tenantId, principal.tenantId))).filter((row) => isVisible(row.site));
     if (options.contractId !== undefined) {
       const chosen = rows.find((row) => row.id === options.contractId);
       if (!chosen) throw new NotFoundError("Zählpunkt nicht gefunden.");

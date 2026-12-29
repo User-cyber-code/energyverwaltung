@@ -5,19 +5,31 @@
  * invitation e-mail instead (recommended); the employee then chooses their
  * own password.
  */
-import { and, eq, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { hashPassword } from "@/server/auth/password";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ConflictError, ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
-import { users } from "@/server/db/schema";
+import { tenants, users } from "@/server/db/schema";
 import { DENIED } from "@/shared/permissions";
+import { MAX_EXTRA_ADMINS } from "@/shared/plans";
 import { AuditLog } from "./AuditLog";
 import type { InvitationService } from "./InvitationService";
-import type { EmployeeInput } from "./inputs";
+import type { AdminAccountInput, EmployeeInput } from "./inputs";
 
 const MIN_PASSWORD_LENGTH = 8;
+
+/** The company's first admin account is its owner. */
+export async function ownerIdOf(db: Database, tenantId: number): Promise<number | null> {
+  const [owner] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.accountType, "customer_admin")))
+    .orderBy(asc(users.id))
+    .limit(1);
+  return owner?.id ?? null;
+}
 
 export class EmployeeService {
   constructor(
@@ -37,7 +49,7 @@ export class EmployeeService {
 
     return this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      const current = input.id ? await this.requireEmployee(db, principal, input.id) : undefined;
+      const current = input.id ? await this.requireAccount(db, principal, input.id, "employee") : undefined;
 
       const setsPassword = input.password.length > 0;
       if (setsPassword && input.password.length < MIN_PASSWORD_LENGTH) {
@@ -72,15 +84,51 @@ export class EmployeeService {
     });
   }
 
-  /** Loads an employee of the caller's own company; other ids are "not found". */
-  private async requireEmployee(db: Database, principal: Principal, id: number) {
-    const [employee] = await db
+  /**
+   * Creates or changes one of the further admin accounts. Only the owner of
+   * the company and LORE may do this, at most MAX_EXTRA_ADMINS times. New
+   * admins always choose their password with the link from the invitation.
+   */
+  async saveAdmin(principal: Principal, input: AdminAccountInput): Promise<string | undefined> {
+    ensureAllowed(capabilities(principal).canManageEmployees, DENIED.ownerOnly);
+    return this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      // Locks the company, so two requests at once cannot pass the limit together.
+      await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, principal.tenantId)).for("update");
+      const ownerId = await ownerIdOf(db, principal.tenantId);
+      ensureAllowed(capabilities(principal).isService || principal.userId === ownerId, DENIED.ownerOnly);
+      await this.assertEmailFree(db, input.email, input.id);
+
+      const values = { firstName: input.firstName, lastName: input.lastName, email: input.email, active: input.active };
+      let link: string | undefined;
+      if (input.id) {
+        if (input.id === ownerId) throw new ValidationError("Der Hauptzugang kann hier nicht geändert werden.");
+        await this.requireAccount(db, principal, input.id, "customer_admin");
+        await db.update(users).set(values).where(eq(users.id, input.id));
+      } else {
+        const admins = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.tenantId, principal.tenantId), eq(users.accountType, "customer_admin")));
+        if (admins.length > MAX_EXTRA_ADMINS) throw new ConflictError(`Es sind höchstens ${MAX_EXTRA_ADMINS} weitere Administratoren möglich.`);
+        await PlanLimits.assertUserCapacity(db, principal.tenantId);
+        const [created] = await db.insert(users).values({ ...values, tenantId: principal.tenantId, accountType: "customer_admin" }).returning();
+        link = await this.invitations.inviteUser(db, principal, created);
+      }
+      await AuditLog.record(db, principal, "Administratorzugang gespeichert", `${input.firstName} ${input.lastName} · ${input.email}`);
+      return link;
+    });
+  }
+
+  /** Loads an account of the caller's own company; other ids and other kinds of account are "not found". */
+  private async requireAccount(db: Database, principal: Principal, id: number, accountType: "employee" | "customer_admin") {
+    const [account] = await db
       .select()
       .from(users)
-      .where(and(eq(users.id, id), eq(users.tenantId, principal.tenantId), eq(users.accountType, "employee")))
+      .where(and(eq(users.id, id), eq(users.tenantId, principal.tenantId), eq(users.accountType, accountType)))
       .limit(1);
-    if (!employee) throw new NotFoundError("Mitarbeiter nicht gefunden.");
-    return employee;
+    if (!account) throw new NotFoundError("Zugang nicht gefunden.");
+    return account;
   }
 
   /** E-mail addresses are the login name and must be unique across the platform. */

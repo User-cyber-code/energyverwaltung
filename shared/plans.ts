@@ -4,12 +4,14 @@
  * server enforces the limits (`server/billing/PlanLimits.ts`) and the
  * "Neuen Kunden einladen" dialog offers exactly these plans.
  *
- * Rule (decision 23.12.2026): every customer has exactly ONE user. The plans
- * differ only in the fixed number of Zählpunkte: 20, 40, 100, 200 or 500.
+ * Rule (decision 29.12.2026): the owner of a customer company may create up to
+ * two more admin accounts, and every admin creates accounts for employees,
+ * bookkeepers and so on. The plans differ only in the fixed number of
+ * Zählpunkte: 20, 40, 100, 200 or 500.
  * More meters than the plan allows are requested from LORE (extraMeters).
  *
  * Limits per plan:
- *  - maxUsers:  login accounts of the customer company – always 1.
+ *  - maxUsers:  login accounts of the customer company in total (owner, admins, employees).
  *  - maxMeters: Zählpunkte (1 supply contract = 1 meter).
  *
  * Prices are not decided yet: monthlyPriceCents is 0 ("noch offen") and no
@@ -28,8 +30,11 @@ export type PlanDefinition = {
   maxUsers: number;
 };
 
-/** Login accounts per customer. */
-export const USERS_PER_CUSTOMER = 1;
+/** Admin accounts the owner may create besides their own. */
+export const MAX_EXTRA_ADMINS = 2;
+
+/** Login accounts per customer in total: owner, further admins and employees. */
+export const USERS_PER_CUSTOMER = 25;
 
 export const PLAN_CATALOG = [
   { id: "meters-20", name: "Managed Service · 20 Zählpunkte", monthlyPriceCents: 0, maxUsers: USERS_PER_CUSTOMER, maxMeters: 20 },

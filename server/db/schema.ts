@@ -29,7 +29,18 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { SupplyPointInput } from "@/server/services/inputs";
-import type { EmployeeRights, QuotaRequestStatus, ReadingKind, ReadingSource } from "@/shared/domain";
+import type {
+  CancellationState,
+  DispatchKind,
+  DispatchStatus,
+  EmployeeRights,
+  QuotaRequestStatus,
+  ReadingKind,
+  ReadingSource,
+  WhatsAppRecognised,
+  WhatsAppRole,
+  WhatsAppStatus,
+} from "@/shared/domain";
 
 /** Raw bytes (Postgres `bytea`); used for the compressed uploads in `stored_files`. */
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
@@ -54,13 +65,19 @@ export const tenants = pgTable("tenants", {
   name: text("name").notNull(),
   /** Logo as data URL. Move to object storage (S3/R2) once logos get large. */
   logo: text("logo").notNull().default(""),
+  /** Bookkeeping address for the one-click bill mail; empty = not set. */
+  billEmail: text("bill_email").notNull().default(""),
+  /** The customer's own WhatsApp number as people dial it, e.g. "+49 151 23456789". */
+  whatsappNumber: text("whatsapp_number").notNull().default(""),
+  /** Meta's id of that number: tells the webhook which customer a message belongs to. */
+  whatsappPhoneId: text("whatsapp_phone_id"),
   planId: text("plan_id").notNull().references(() => plans.id),
   /** Zählpunkte LORE approved on top of the plan (paid extra, see meter_quota_requests). */
   extraMeters: integer("extra_meters").notNull().default(0),
   /** Marks the tenant that the demo reset button may wipe. */
   isDemo: boolean("is_demo").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}).enableRLS();
+}, (t) => [uniqueIndex("tenants_whatsapp_phone_id_unique").on(t.whatsappPhoneId)]).enableRLS();
 
 /**
  * A customer asks for more Zählpunkte than the plan includes (they cost
@@ -119,7 +136,8 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     accountType: accountTypeEnum("account_type").notNull(),
     customerRole: text("customer_role").notNull().default("Administrator"),
-    rights: jsonb("rights").$type<EmployeeRights>(),
+    /** Older rows lack the newer keys; read them with completeRights (shared/domain.ts). */
+    rights: jsonb("rights").$type<Partial<EmployeeRights>>(),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -183,6 +201,10 @@ export const locations = pgTable(
     contact: text("contact").notNull().default(""),
     phone: text("phone").notNull().default(""),
     email: text("email").notNull().default(""),
+    /** Floor area in m² for the cost comparison; NULL = not entered. */
+    areaM2: doublePrecision("area_m2"),
+    /** Kind of use ("Filiale", "Wohnen" …): only similar sites are compared. */
+    usage: text("usage").notNull().default(""),
   },
   (t) => [index("locations_tenant_idx").on(t.tenantId)],
 ).enableRLS();
@@ -212,6 +234,11 @@ export const contracts = pgTable(
     end: text("end").notNull().default(""),
     cancellation: text("cancellation").notNull().default(""),
     status: text("status").notNull().default("Aktiv"),
+    /** Was the contract cancelled? Separate from `cancellation`, which holds the notice period. */
+    cancellationState: text("cancellation_state").$type<CancellationState>().notNull().default("Nicht gekündigt"),
+    /** Grid operator who receives the meter readings. */
+    gridOperator: text("grid_operator").notNull().default(""),
+    gridEmail: text("grid_email").notNull().default(""),
   },
   (t) => [
     index("contracts_tenant_idx").on(t.tenantId),
@@ -251,7 +278,7 @@ export const storedFiles = pgTable(
     contractId: integer("contract_id").references(() => contracts.id, { onDelete: "set null" }),
     /** The bill this file (or page) belongs to; deleted together with it. */
     invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
-    /** "meter_photo", "bill", "evidence" or "letter" (see server/storage/storeFile.ts). */
+    /** "meter_photo", "bill", "evidence", "letter", "inbox" or "mandate" (see server/storage/storeFile.ts). */
     kind: text("kind").notNull(),
     /** Shown next to the file; for a letter: its type and the values it changed. */
     note: text("note").notNull().default(""),
@@ -335,6 +362,97 @@ export const changeRequests = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("change_requests_tenant_idx").on(t.tenantId)],
+).enableRLS();
+
+// ── WhatsApp ────────────────────────────────────────────────────────────────
+
+/** People who may send photos to the customer's WhatsApp number (e.g. the caretaker). */
+export const whatsappContacts = pgTable(
+  "whatsapp_contacts",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    role: text("role").$type<WhatsAppRole>().notNull(),
+    /** Digits only with country code, as WhatsApp sends it: "4915123456789". */
+    phone: text("phone").notNull(),
+    /** Sites this person is responsible for; NULL = all sites. */
+    locationIds: jsonb("location_ids").$type<number[]>(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("whatsapp_contacts_tenant_phone_unique").on(t.tenantId, t.phone)],
+).enableRLS();
+
+/** Everything that arrived by WhatsApp, and what the portal did with it. */
+export const whatsappMessages = pgTable(
+  "whatsapp_messages",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    /** Meta's message id. Unique, because Meta delivers a message again when in doubt. */
+    messageId: text("message_id").notNull().unique(),
+    contactId: integer("contact_id").references(() => whatsappContacts.id, { onDelete: "set null" }),
+    /** Name and role at the time of the message, e.g. "Jan Berger, Hausmeister". */
+    sender: text("sender").notNull(),
+    phone: text("phone").notNull(),
+    text: text("text").notNull().default(""),
+    status: text("status").$type<WhatsAppStatus>().notNull(),
+    /** What LORE has to know before the data is booked (status "rueckfrage"). */
+    question: text("question").notNull().default(""),
+    /** Answer sent back to the person. */
+    reply: text("reply").notNull().default(""),
+    recognised: jsonb("recognised").$type<WhatsAppRecognised>(),
+    contractId: integer("contract_id").references(() => contracts.id, { onDelete: "set null" }),
+    readingId: integer("reading_id").references(() => meterReadings.id, { onDelete: "set null" }),
+    /** The photo or PDF while it waits for an answer; afterwards the reading or contract owns it. */
+    fileId: integer("file_id").references(() => storedFiles.id, { onDelete: "set null" }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("whatsapp_messages_tenant_idx").on(t.tenantId, t.receivedAt)],
+).enableRLS();
+
+// ── One-click mails and powers of attorney ──────────────────────────────────
+
+/** A reading sent to the grid operator or a bill sent to the bookkeeping. */
+export const dispatches = pgTable(
+  "dispatches",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<DispatchKind>().notNull(),
+    contractId: integer("contract_id").references(() => contracts.id, { onDelete: "cascade" }),
+    invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
+    /** The reading that was sent; the same reading is not offered twice. */
+    readingId: integer("reading_id").references(() => meterReadings.id, { onDelete: "set null" }),
+    recipient: text("recipient").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    status: text("status").$type<DispatchStatus>().notNull().default("gesendet"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("dispatches_tenant_idx").on(t.tenantId, t.sentAt)],
+).enableRLS();
+
+/** A signed power of attorney for one site: LORE may act towards suppliers and grid operators. */
+export const powersOfAttorney = pgTable(
+  "powers_of_attorney",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    locationId: integer("location_id").notNull().references(() => locations.id, { onDelete: "cascade" }),
+    signerName: text("signer_name").notNull(),
+    signerRole: text("signer_role").notNull(),
+    /** The signed document as PDF. */
+    fileId: integer("file_id").references(() => storedFiles.id, { onDelete: "set null" }),
+    signedAt: timestamp("signed_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("powers_of_attorney_tenant_idx").on(t.tenantId, t.locationId)],
 ).enableRLS();
 
 /** Append-only history: who changed what and when. */

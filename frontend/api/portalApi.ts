@@ -6,6 +6,7 @@ import type { LetterChanges } from "@/shared/letterChanges";
 import type {
   AccessMode,
   BillReadingOutcome,
+  CompanyProfileDTO,
   ContractDTO,
   CustomerRole,
   EmployeeRights,
@@ -20,7 +21,11 @@ import type {
   PortalSnapshot,
   ReadingFigures,
   SupplyPointFields,
+  AdminAccountDTO,
+  RequestUrgency,
+  WhatsAppContactDTO,
 } from "@/shared/domain";
+import type { RequestableField } from "@/shared/recordFields";
 
 /** Error returned by the API; `message` is the German text for the user. */
 export class ApiError extends Error {
@@ -51,6 +56,13 @@ export type EmployeePayload = {
   active: boolean;
   rights: EmployeeRights;
 };
+
+/** A further admin account; `id` is set when changing an existing one. */
+export type AdminAccountPayload = Omit<AdminAccountDTO, "id" | "isOwner"> & { id?: number };
+/** A person released for the WhatsApp number. */
+export type WhatsAppContactPayload = Omit<WhatsAppContactDTO, "id"> & { id?: number };
+/** "Änderung bei LORE anfragen". */
+export type ContractChangePayload = { contractId: number; field: RequestableField; newValue: string; reason: string; urgency: RequestUrgency };
 
 /** Sends a request and returns the parsed JSON, or throws ApiError. */
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -117,6 +129,37 @@ export const portalApi = {
   /** Loads the full portal state. */
   load: () => request<SnapshotResponse>("GET", "/api/portal"),
 
+  // ── WhatsApp ──
+  saveWhatsAppNumber: (number: string, phoneId: string) => request<SnapshotResponse>("PUT", "/api/whatsapp/number", { number, phoneId }),
+  saveWhatsAppContact: (contact: WhatsAppContactPayload) => request<SnapshotResponse>("PUT", "/api/whatsapp/contacts", contact),
+  removeWhatsAppContact: (id: number) => request<SnapshotResponse>("DELETE", `/api/whatsapp/contacts/${id}`),
+  /** Books a waiting photo or PDF with the confirmed meter (and value). */
+  answerWhatsApp: (messageId: number, contractId: number, value?: number) =>
+    request<SnapshotResponse>("POST", `/api/whatsapp/messages/${messageId}`, { contractId, value }),
+  dismissWhatsApp: (messageId: number) => request<SnapshotResponse>("DELETE", `/api/whatsapp/messages/${messageId}`),
+  /** Demo: lets a sample photo arrive. */
+  receiveWhatsAppSample: (contactId: number, isClear: boolean) => request<SnapshotResponse>("POST", "/api/whatsapp/sample", { contactId, isClear }),
+
+  // ── One-click mails ──
+  saveGridOperator: (contractId: number, gridOperator: string, gridEmail: string) =>
+    request<SnapshotResponse>("PUT", `/api/contracts/${contractId}/grid-operator`, { gridOperator, gridEmail }),
+  /** Latest reading → grid operator. */
+  sendReading: (contractId: number) => request<SnapshotResponse>("POST", `/api/contracts/${contractId}/send-reading`),
+  /** Bill as PDF → bookkeeping. */
+  sendBill: (invoiceId: number) => request<SnapshotResponse>("POST", `/api/invoices/${invoiceId}/send-bill`),
+  remindDispatch: (id: number) => request<SnapshotResponse>("POST", `/api/dispatches/${id}`, { action: "erinnern" }),
+  confirmDispatch: (id: number) => request<SnapshotResponse>("POST", `/api/dispatches/${id}`, { action: "bestaetigen" }),
+
+  // ── Requests to LORE and powers of attorney ──
+  requestContractChange: (change: ContractChangePayload, file: File | null) =>
+    request<SnapshotResponse>("POST", "/api/change-requests", withFile(change, file)),
+  requestOffers: (contractIds: number[]) => request<SnapshotResponse>("POST", "/api/change-requests/offers", { contractIds }),
+  signPowerOfAttorney: (data: { locationId: number; signerName: string; signerRole: string; signature: string }) =>
+    request<SnapshotResponse>("POST", "/api/powers-of-attorney", data),
+  revokePowerOfAttorney: (id: number) => request<SnapshotResponse>("DELETE", `/api/powers-of-attorney/${id}`),
+  /** Owner and LORE: creates or changes a further admin. */
+  saveAdminAccount: (admin: AdminAccountPayload) => request<InvitationResponse>("PUT", "/api/employees/admins", admin),
+
   // ── Session ──
   /** LORE staff: shows the portal of the chosen (or open) customer in another view. */
   switchView: (accessMode: AccessMode, customerRole?: CustomerRole, tenantId?: number) =>
@@ -142,7 +185,7 @@ export const portalApi = {
   resetDemo: () => request<SnapshotResponse>("POST", "/api/demo/reset"),
 
   // ── Company ──
-  saveCompany: (name: string, logo: string) => request<SnapshotResponse>("PUT", "/api/company", { name, logo }),
+  saveCompany: (profile: CompanyProfileDTO) => request<SnapshotResponse>("PUT", "/api/company", profile),
 
   // ── Contracts & meters ──
   createContract: (data: ContractPayload) => request<SnapshotResponse>("POST", "/api/contracts", data),

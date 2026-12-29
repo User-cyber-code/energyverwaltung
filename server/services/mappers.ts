@@ -17,7 +17,8 @@ import type {
 import { germanFromIso } from "@/server/portfolio/MeterReadings";
 import { isEstimate } from "@/shared/domain";
 import {
-  DEFAULT_EMPLOYEE_RIGHTS,
+  completeRights,
+  type AdminAccountDTO,
   type AuditEntryDTO,
   type ChangeRequestDTO,
   type ContractDTO,
@@ -93,8 +94,13 @@ export function toEmployeeDTO(row: typeof users.$inferSelect): EmployeeDTO {
     lastName: row.lastName,
     email: row.email,
     active: row.active,
-    rights: row.rights ?? DEFAULT_EMPLOYEE_RIGHTS,
+    rights: completeRights(row.rights ?? {}),
   };
+}
+
+/** Database row → admin account DTO. */
+export function toAdminAccountDTO(row: typeof users.$inferSelect, isOwner: boolean): AdminAccountDTO {
+  return { id: row.id, firstName: row.firstName, lastName: row.lastName, email: row.email, active: row.active, isOwner };
 }
 
 /** Database row → LORE invoice DTO with formatted date and amount. */

@@ -5,6 +5,7 @@ import type { SupplyPointInput } from "@/server/services/inputs";
 import { DEFAULT_EMPLOYEE_RIGHTS, type ContractDTO } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { TEAM_SUPPORT } from "@/shared/support";
+import { USERS_PER_CUSTOMER } from "@/shared/plans";
 import { allowUsers, createTestApp, expectError, type TestApp } from "./helpers";
 
 let app: TestApp;
@@ -47,7 +48,7 @@ describe("PortalQueryService", () => {
     expect(data.changeRequests[0].createdAt).toBe("31.08.2026, 16:42");
     expect(data.audit[0].title).toBe("Änderungsantrag in Prüfung");
     expect(data.platformInvoices[0]).toMatchObject({ id: "LR-2026-1208", amount: "99,00 €" });
-    expect(data.plan).toMatchObject({ maxMeters: 100, maxUsers: 1 });
+    expect(data.plan).toMatchObject({ maxMeters: 100, maxUsers: USERS_PER_CUSTOMER });
     expect(JSON.stringify(data)).not.toMatch(/passwordHash|tenantId/);
   });
 });
@@ -297,7 +298,7 @@ describe("LocationService", () => {
 
   it("reserves creating locations for the service team", async () => {
     const error = await expectError(
-      app.services.locations.create(await app.as("customer"), { name: "Neu", address: "", costCenter: "", notes: "", contact: "", phone: "", email: "" }),
+      app.services.locations.create(await app.as("customer"), { name: "Neu", address: "", costCenter: "", notes: "", contact: "", phone: "", email: "", areaM2: null, usage: "" }),
     );
     expect(error.message).toBe(DENIED.newLocationByService);
   });
@@ -466,7 +467,7 @@ describe("DemoService", () => {
   it("restores the seed state", async () => {
     const service = await app.as("service");
     await app.services.contracts.remove(service, (await snapshot()).contracts[0].id);
-    await app.services.company.updateProfile(service, { name: "Umbenannt GmbH", logo: "" });
+    await app.services.company.updateProfile(service, { name: "Umbenannt GmbH", logo: "", billEmail: "" });
     await app.services.demo.reset(service);
 
     const data = await snapshot();

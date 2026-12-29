@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { CheckCircle2, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CONTRACT_STATUSES, ENERGY_TYPES, INVOICE_STATES } from "@/shared/domain";
+import { CANCELLATION_STATES, CONTRACT_STATUSES, ENERGY_TYPES, INVOICE_STATES, SITE_USAGES } from "@/shared/domain";
 import {
   CONTRACT_FIELDS,
   CUSTOMER_INVOICE_KEYS,
@@ -16,7 +16,7 @@ import {
   type RecordKind,
 } from "@/shared/recordFields";
 
-export type Draft = Record<string, string | number | boolean>;
+export type Draft = Record<string, string | number | boolean | null>;
 
 /** What is being edited: an existing record (with id) or a new one (id null). */
 export type EditorTarget = { kind: RecordKind; id: number | null; initial: Draft };
@@ -28,7 +28,12 @@ const SELECT_OPTIONS: Record<string, readonly string[]> = {
   status: CONTRACT_STATUSES,
   state: INVOICE_STATES,
   type: ENERGY_TYPES,
+  cancellationState: CANCELLATION_STATES,
+  usage: ["", ...SITE_USAGES],
 };
+
+/** Fields with a number; an empty field is saved as "not entered". */
+const NUMBER_FIELDS: readonly string[] = ["areaM2"];
 
 /** Returns the field keys the current role may see in the editor. */
 function visibleKeys(target: EditorTarget, isService: boolean): readonly string[] | null {
@@ -57,7 +62,7 @@ export function RecordEditorDialog({
   const allowed = visibleKeys(target, isService);
   const fields = FIELD_CONFIG[target.kind].filter(([key]) => allowed === null || allowed.includes(key));
   /** Updates one field of the draft. */
-  const setField = (key: string, value: string | boolean) => setDraft((current) => ({ ...current, [key]: value }));
+  const setField = (key: string, value: string | number | null) => setDraft((current) => ({ ...current, [key]: value }));
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -83,9 +88,11 @@ export function RecordEditorDialog({
               {SELECT_OPTIONS[key] ? (
                 <select value={String(draft[key] ?? "")} onChange={(e) => setField(key, e.target.value)}>
                   {SELECT_OPTIONS[key].map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{option || "Nicht angegeben"}</option>
                   ))}
                 </select>
+              ) : NUMBER_FIELDS.includes(key) ? (
+                <input type="number" min={0} value={Number(draft[key]) || ""} onChange={(e) => setField(key, e.target.value ? Number(e.target.value) : null)} />
               ) : (
                 <input value={String(draft[key] ?? "")} onChange={(e) => setField(key, e.target.value)} />
               )}

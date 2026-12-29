@@ -4,7 +4,9 @@
  * `seedDemoData` runs on an empty database; `resetDemoTenant` restores the
  * demo tenant to this state (button "Demodaten zurücksetzen").
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
+import { drawSampleBill } from "@/server/pdf/sampleBillPdf";
+import { ROLE_RIGHTS, type EmployeeRole } from "@/shared/domain";
 import { PLAN_CATALOG, type PlanId } from "@/shared/plans";
 import type { Database } from "./client";
 import {
@@ -21,6 +23,10 @@ import {
   meterQuotaRequests,
   tenants,
   users,
+  dispatches,
+  powersOfAttorney,
+  whatsappContacts,
+  whatsappMessages,
 } from "./schema";
 
 export const DEMO_TENANT_NAME = "Muster Immobilien GmbH";
@@ -66,11 +72,13 @@ export async function seedDemoData(db: Database): Promise<void> {
 export async function resetDemoTenant(db: Database, tenantId: number): Promise<void> {
   await db.transaction(async (tx) => {
     // Readings and stored photos/bills first: they point at the contracts.
-    for (const table of [meterReadings, storedFiles, meterQuotaRequests, auditEntries, changeRequests, invoices, contracts, locations, legalEntities, platformInvoices]) {
+    for (const table of [whatsappMessages, whatsappContacts, dispatches, powersOfAttorney, meterReadings, storedFiles, meterQuotaRequests, auditEntries, changeRequests, invoices, contracts, locations, legalEntities, platformInvoices]) {
       await tx.delete(table).where(eq(table.tenantId, tenantId));
     }
     await tx.delete(users).where(and(eq(users.tenantId, tenantId), eq(users.accountType, "employee")));
-    await tx.update(tenants).set({ name: DEMO_TENANT_NAME, logo: "", planId: DEMO_PLAN_ID, extraMeters: 0 }).where(eq(tenants.id, tenantId));
+    // Further admins created while trying the demo; the seeded one stays.
+    await tx.delete(users).where(and(eq(users.tenantId, tenantId), eq(users.accountType, "customer_admin"), ne(users.email, DEMO_USERS.admin.email)));
+    await tx.update(tenants).set({ name: DEMO_TENANT_NAME, logo: "", billEmail: "", planId: DEMO_PLAN_ID, extraMeters: 0 }).where(eq(tenants.id, tenantId));
     await tx
       .update(users)
       .set({ customerRole: "Administrator" })
@@ -94,6 +102,21 @@ async function insertDemoPortfolio(db: Database, tenantId: number): Promise<void
     { ...t, name: "Wohnhaus Donaukanal", address: "Obere Donaustraße 63, 1020 Wien, Österreich", costCenter: "KST-6001", notes: "Mietwohnungen in Wien", contact: "Max Mustermann", phone: "030 23125 014", email: "max@muster-immobilien.de" },
     { ...t, name: "Kontor Amstel", address: "Amsteldijk 40, 1074 Amsterdam, Niederlande", costCenter: "KST-7001", notes: "Büro und Lager in Amsterdam", contact: "Anna Weber", phone: "040 66969 140", email: "anna.weber@muster-immobilien.de" },
   ]);
+
+  // Area and use for the comparison of similar sites.
+  const siteFacts: [name: string, usage: string, areaM2: number][] = [
+    ["Wohnpark Elbufer", "Wohnen", 9800],
+    ["Stadtquartier Isar", "Wohnen", 5200],
+    ["Seniorenresidenz Aue", "Wohnen", 4100],
+    ["Wohnhaus Donaukanal", "Wohnen", 3600],
+    ["Bäckerei Filialverbund Rhein", "Gewerbe", 1450],
+    ["City Fitness Leipzig", "Gewerbe", 1900],
+    ["Bürohaus Mainkai", "Büro", 5400],
+    ["Kontor Amstel", "Büro", 2100],
+  ];
+  for (const [name, usage, areaM2] of siteFacts) {
+    await db.update(locations).set({ usage, areaM2 }).where(and(eq(locations.tenantId, tenantId), eq(locations.name, name)));
+  }
 
   await db.insert(contracts).values([
     { ...t, number: "LF-2026-1048", site: "Wohnpark Elbufer", address: "Elbchaussee 12, Hamburg", type: "Strom", provider: "LichtBlick", meter: "DE000145782933", malo: "DE0009824715500000000000000456712", price: "24,18 ct", base: "14,90 €", consumption: "84.200 kWh", cost: "1.712 €", start: "01.01.2025", end: "31.12.2026", cancellation: "30.09.2026", status: "Optimierung möglich" },
@@ -140,4 +163,58 @@ async function insertDemoPortfolio(db: Database, tenantId: number): Promise<void
     { ...t, number: "LR-2026-1104", issuedOn: new Date("2026-11-01"), period: "November 2026", service: "Managed Service · bis 50 Zählpunkte", amountCents: 9900, state: "Bezahlt" },
     { ...t, number: "LR-2026-1002", issuedOn: new Date("2026-10-01"), period: "Oktober 2026", service: "Managed Service · bis 50 Zählpunkte", amountCents: 9900, state: "Bezahlt" },
   ]);
+
+  await insertDemoPeople(db, tenantId);
+  await insertDemoDispatches(db, tenantId);
+  await insertDemoEmployees(db, tenantId);
+}
+
+/** One employee of every role, so the table of rights is not empty. Without a password nobody can sign in with them. */
+async function insertDemoEmployees(db: Database, tenantId: number): Promise<void> {
+  const people: [firstName: string, lastName: string, role: Exclude<EmployeeRole, "Individuell">, site: string | null][] = [
+    ["Clara", "Muster", "Geschäftsführung", null],
+    ["Birgit", "Sommer", "Buchhaltung", null],
+    ["Jan", "Berger", "Hausmeister", "Wohnpark Elbufer"],
+    ["Leonie", "Schulz", "Standortleitung", "City Fitness Leipzig"],
+  ];
+  for (const [firstName, lastName, role, siteName] of people) {
+    const assigned = siteName ? await db.select({ id: locations.id }).from(locations).where(and(eq(locations.tenantId, tenantId), eq(locations.name, siteName))) : null;
+    await db.insert(users).values({
+      tenantId,
+      accountType: "employee",
+      firstName,
+      lastName,
+      email: `${firstName}.${lastName}@muster.example`.toLowerCase(),
+      rights: { ...ROLE_RIGHTS[role], role, locationIds: assigned && assigned.map((site) => site.id) },
+    });
+  }
+}
+
+/** One reading and one bill with a file, so "Autopilot" shows both prepared mails at once. */
+async function insertDemoDispatches(db: Database, tenantId: number): Promise<void> {
+  const [contract] = await db.select().from(contracts).where(and(eq(contracts.tenantId, tenantId), eq(contracts.site, "City Fitness Leipzig")));
+  await db.insert(meterReadings).values({ tenantId, contractId: contract.id, readOn: "2026-12-15", value: 151820, source: "foto", kind: "foto" });
+
+  const [bill] = await db.select().from(invoices).where(and(eq(invoices.tenantId, tenantId), eq(invoices.file, "Jahresabrechnung Strom 2025")));
+  const data = await drawSampleBill({ title: bill.file, site: bill.site, meter: "DE000145782933", consumption: "84.200 kWh", amount: bill.amount.replace("€", "EUR"), date: bill.date });
+  await db.insert(storedFiles).values({ tenantId, invoiceId: bill.id, kind: "bill", fileName: `${bill.file}.pdf`, mediaType: "application/pdf", encoding: "identity", originalBytes: data.length, storedBytes: data.length, data });
+}
+
+/** The WhatsApp number with its contacts, and grid operators for the one-click mail. */
+async function insertDemoPeople(db: Database, tenantId: number): Promise<void> {
+  const sites = await db.select({ id: locations.id, name: locations.name }).from(locations).where(eq(locations.tenantId, tenantId));
+  const idsOf = (...names: string[]) => sites.filter((site) => names.includes(site.name)).map((site) => site.id);
+  const t = { tenantId };
+
+  await db.update(tenants).set({ whatsappNumber: "+49 151 00000000" }).where(eq(tenants.id, tenantId));
+  await db.insert(whatsappContacts).values([
+    { ...t, name: "Jan Berger", role: "Hausmeister", phone: "4915100000001", locationIds: idsOf("Wohnpark Elbufer") },
+    { ...t, name: "Leonie Schulz", role: "Standortleitung", phone: "4915100000002", locationIds: idsOf("City Fitness Leipzig") },
+  ]);
+  for (const [site, gridOperator, gridEmail] of [
+    ["Wohnpark Elbufer", "Stromnetz Hamburg", "zaehlerstand@netz-hamburg.example"],
+    ["City Fitness Leipzig", "Netz Leipzig", "zaehlerstand@netz-leipzig.example"],
+  ]) {
+    await db.update(contracts).set({ gridOperator, gridEmail }).where(and(eq(contracts.tenantId, tenantId), eq(contracts.site, site)));
+  }
 }

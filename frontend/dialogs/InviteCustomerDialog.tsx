@@ -49,7 +49,7 @@ export function InviteCustomerDialog({
       <DialogContent className="employee-dialog">
         <DialogHeader>
           <DialogTitle>Kunden einladen</DialogTitle>
-          <DialogDescription>Legt den Kunden im gewählten Tarif an und sendet dem Kunden-Admin einen Einladungslink. Pro Kunde gibt es genau einen Benutzer.</DialogDescription>
+          <DialogDescription>Legt den Kunden im gewählten Tarif an und sendet dem Kunden-Admin einen Einladungslink. Weitere Administratoren und Mitarbeiter legt der Kunde selbst an.</DialogDescription>
         </DialogHeader>
         <div className="employee-status"><Building2 /><span><strong>Eigener, getrennter Kundenbereich</strong><small>Der Kunde sieht nur seine eigenen Daten und wählt sein Passwort selbst – im Browser oder in der App.</small></span><span /></div>
         <div className="edit-form employee-form">

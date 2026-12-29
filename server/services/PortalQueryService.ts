@@ -7,7 +7,8 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { formatDate, formatEuroCents } from "@/server/core/format";
 import { NotFoundError } from "@/server/core/errors";
-import { toSessionDTO, type Principal } from "@/server/core/principal";
+import { capabilities, toSessionDTO, type Principal } from "@/server/core/principal";
+import { visibleSites } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import {
   auditEntries,
@@ -24,11 +25,14 @@ import {
   tenants,
   users,
 } from "@/server/db/schema";
+import { analysePortfolio } from "@/server/portfolio/Intelligence";
 import { dashboardFigures, locationFigures, todayInGermany } from "@/server/portfolio/PortfolioFigures";
 import { CONTRACT_DOCUMENT_KINDS } from "@/server/storage/storeFile";
 import type { ContactDTO, CustomerSummaryDTO, PortalSnapshot } from "@/shared/domain";
 import { DEFAULT_PLAN_ID, PLAN_CATALOG } from "@/shared/plans";
+import type { DispatchService } from "./DispatchService";
 import {
+  toAdminAccountDTO,
   toAuditEntryDTO,
   toChangeRequestDTO,
   toContractDTO,
@@ -40,16 +44,23 @@ import {
   toPlanDTO,
   toPlatformInvoiceDTO,
 } from "./mappers";
+import type { PowerOfAttorneyService } from "./PowerOfAttorneyService";
 import type { QuotaRequestService } from "./QuotaRequestService";
+import type { WhatsAppService } from "./WhatsAppService";
 
 export class PortalQueryService {
   constructor(
     private readonly db: Database,
-    private readonly quota: QuotaRequestService,
+    /** Services that read their own part of the snapshot. */
+    private readonly parts: { quota: QuotaRequestService; whatsapp: WhatsAppService; dispatches: DispatchService; powersOfAttorney: PowerOfAttorneyService },
     private readonly contact: ContactDTO | null,
   ) {}
 
-  /** Loads everything the portal shows, scoped to the principal's tenant. */
+  /**
+   * Loads everything the portal shows, scoped to the principal's tenant and
+   * to what an employee may see: hidden areas and other sites never leave
+   * the server.
+   */
   async snapshot(principal: Principal): Promise<PortalSnapshot> {
     const tenantId = principal.tenantId;
     const [tenantRow] = await this.db
@@ -59,8 +70,11 @@ export class PortalQueryService {
       .where(eq(tenants.id, tenantId));
     if (!tenantRow && principal.accessMode === "service") return this.emptyPlatform(principal);
     if (!tenantRow) throw new NotFoundError("Kunde nicht gefunden.");
+    const caps = capabilities(principal);
+    const siteVisible = await visibleSites(this.db, principal);
+    const isVisible = (site: string) => caps.seesPortfolio && siteVisible(site);
 
-    const [locationRows, contractRows, invoiceRows, requestRows, auditRows, entityRows, employeeRows, billRows, [accounts], readingRows, quotaRequests, contractFiles, billFiles] =
+    const [locationRows, contractRows, invoiceRows, requestRows, auditRows, entityRows, employeeRows, billRows, [accounts], readingRows, quotaRequests, contractFiles, billFiles, whatsapp, dispatches, powersOfAttorney] =
       await Promise.all([
         this.db.select().from(locations).where(eq(locations.tenantId, tenantId)).orderBy(asc(locations.id)),
         this.db.select().from(contracts).where(eq(contracts.tenantId, tenantId)).orderBy(asc(contracts.id)),
@@ -79,7 +93,7 @@ export class PortalQueryService {
         this.db
           .select()
           .from(users)
-          .where(and(eq(users.tenantId, tenantId), eq(users.accountType, "employee")))
+          .where(and(eq(users.tenantId, tenantId), inArray(users.accountType, ["employee", "customer_admin"])))
           .orderBy(asc(users.id)),
         this.db
           .select()
@@ -92,7 +106,7 @@ export class PortalQueryService {
           .from(meterReadings)
           .where(eq(meterReadings.tenantId, tenantId))
           .orderBy(asc(meterReadings.readOn), asc(meterReadings.id)),
-        this.quota.list(principal),
+        this.parts.quota.list(principal),
         this.db
           .select({ id: storedFiles.id, contractId: sql<number>`${storedFiles.contractId}`, fileName: storedFiles.fileName, note: storedFiles.note })
           .from(storedFiles)
@@ -109,31 +123,46 @@ export class PortalQueryService {
           .from(storedFiles)
           .where(and(eq(storedFiles.tenantId, tenantId), isNotNull(storedFiles.invoiceId)))
           .orderBy(asc(storedFiles.id)),
+        this.parts.whatsapp.overview(principal, tenantRow.tenant),
+        this.parts.dispatches.list(principal),
+        this.parts.powersOfAttorney.list(principal),
       ]);
 
-    const contractList = contractRows.map(toContractDTO);
+    const contractList = contractRows.filter((row) => isVisible(row.site)).map(toContractDTO);
+    const contractIds = new Set(contractList.map((contract) => contract.id));
     const today = todayInGermany();
+    const locationList = locationRows
+      .filter((row) => isVisible(row.name))
+      .map((row) => toLocationDTO(row, locationFigures(row.name, contractList, today)));
+    const visibleReadings = readingRows.filter((row) => contractIds.has(row.contractId));
+    const admins = employeeRows.filter((row) => row.accountType === "customer_admin");
 
     return {
       session: toSessionDTO(principal),
       customers: principal.accessMode === "service" ? await this.customers() : [],
-      company: { name: tenantRow.tenant.name, logo: tenantRow.tenant.logo },
+      company: { name: tenantRow.tenant.name, logo: tenantRow.tenant.logo, billEmail: tenantRow.tenant.billEmail },
       plan: toPlanDTO(tenantRow.plan),
       usersInUse: accounts.value,
       dashboard: dashboardFigures(contractList, today),
-      locations: locationRows.map((row) => toLocationDTO(row, locationFigures(row.name, contractList, today))),
+      locations: locationList,
       contracts: contractList,
-      contractFiles,
+      contractFiles: contractFiles.filter((file) => contractIds.has(file.contractId)),
       contact: this.contact,
-      invoices: invoiceRows.map((row) =>
+      invoices: invoiceRows.filter((row) => caps.seesAccounting && siteVisible(row.site)).map((row) =>
         toInvoiceDTO(row, billFiles.filter((file) => file.invoiceId === row.id).map(({ id, fileName, originalBytes, storedBytes }) => ({ id, fileName, originalBytes, storedBytes }))),
       ),
-      changeRequests: requestRows.map(toChangeRequestDTO),
-      audit: auditRows.map(toAuditEntryDTO),
-      entities: entityRows.map(toLegalEntityDTO),
-      employees: employeeRows.map(toEmployeeDTO),
-      platformInvoices: billRows.map(toPlatformInvoiceDTO),
-      readings: readingRows.map(toMeterReadingDTO),
+      changeRequests: requestRows.filter((row) => isVisible(row.site)).map(toChangeRequestDTO),
+      // The log names every site and person: only for people who see the whole company.
+      audit: caps.seesSettings && !caps.locationIds ? auditRows.map(toAuditEntryDTO) : [],
+      entities: caps.seesPortfolio && !caps.locationIds ? entityRows.map(toLegalEntityDTO) : [],
+      employees: caps.canManageEmployees ? employeeRows.filter((row) => row.accountType === "employee").map(toEmployeeDTO) : [],
+      admins: caps.canManageEmployees ? admins.map((row) => toAdminAccountDTO(row, row.id === admins[0].id)) : [],
+      whatsapp,
+      dispatches,
+      powersOfAttorney,
+      intelligence: analysePortfolio(locationList, contractList, visibleReadings, today),
+      platformInvoices: caps.seesAccounting && !caps.locationIds ? billRows.map(toPlatformInvoiceDTO) : [],
+      readings: visibleReadings.map(toMeterReadingDTO),
       meterQuota: {
         used: contractRows.length,
         included: tenantRow.plan.maxMeters,
@@ -153,7 +182,7 @@ export class PortalQueryService {
     return {
       session: toSessionDTO(principal),
       customers: await this.customers(),
-      company: { name: "Noch kein Kunde", logo: "" },
+      company: { name: "Noch kein Kunde", logo: "", billEmail: "" },
       plan: toPlanDTO(plan),
       usersInUse: 0,
       dashboard: dashboardFigures([], todayInGermany()),
@@ -166,10 +195,15 @@ export class PortalQueryService {
       audit: [],
       entities: [],
       employees: [],
+      admins: [],
+      whatsapp: { number: "", phoneId: "", ready: false, contacts: [], messages: [] },
+      dispatches: [],
+      powersOfAttorney: [],
+      intelligence: { benchmark: [], incompleteLocationIds: [], hints: [], purchase: [] },
       platformInvoices: [],
       readings: [],
       meterQuota: { used: 0, included: plan.maxMeters, extra: 0, max: plan.maxMeters },
-      quotaRequests: await this.quota.list(principal),
+      quotaRequests: await this.parts.quota.list(principal),
     };
   }
 

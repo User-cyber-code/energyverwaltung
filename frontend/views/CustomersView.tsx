@@ -97,7 +97,7 @@ export function CustomersView({
                 <strong>
                   {customer.meters} / {customer.maxMeters}
                 </strong>
-                <small>1 Benutzer</small>
+                <small>{customer.users === 1 ? "1 Zugang" : `${customer.users} Zugänge`}</small>
               </span>
               <span data-label="Standorte">{customer.locations}</span>
               <span data-label="Offene Anträge">

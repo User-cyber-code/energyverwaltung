@@ -1,7 +1,7 @@
 /**
  * Sends e-mails through a normal mailbox (Gmail, IONOS, Strato …) over SMTP
  * with TLS from the first byte (port 465). Small on purpose: one recipient,
- * plain text, no attachments – exactly what the portal sends.
+ * plain text and attached files – exactly what the portal sends.
  */
 import { randomUUID } from "node:crypto";
 import { connect, type ConnectionOptions } from "node:tls";
@@ -25,7 +25,13 @@ function parseAddress(value: string): { name: string; address: string } {
   return match ? { name: match[1].trim(), address: match[2].trim() } : { name: "", address: oneLine(value) };
 }
 
-/** The complete message: headers, empty line, base64 body in lines of 76 characters. */
+/** Base64 content of a part in lines of 76 characters. */
+const base64Lines = (bytes: Buffer) => bytes.toString("base64").match(/.{1,76}/g) ?? [];
+
+/** The text of the mail as one MIME part. */
+const textPart = (text: string) => ["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", ...base64Lines(Buffer.from(text, "utf8"))];
+
+/** The complete message: headers, then the text alone or, with files, one part for each. */
 export function buildMessage(from: string, mail: OutgoingMail): string {
   const sender = parseAddress(from);
   return [
@@ -34,12 +40,24 @@ export function buildMessage(from: string, mail: OutgoingMail): string {
     `Subject: ${encodeHeader(mail.subject)}`,
     `Date: ${new Date().toUTCString().replace("GMT", "+0000")}`,
     `Message-ID: <${randomUUID()}@${sender.address.split("@")[1]}>`,
+    ...(mail.replyTo ? [`Reply-To: <${oneLine(mail.replyTo)}>`] : []),
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    ...(base64(mail.text).match(/.{1,76}/g) ?? []),
+    ...(mail.attachments?.length ? multipart(mail.text, mail.attachments) : textPart(mail.text)),
   ].join(CRLF);
+}
+
+/** Text and files, separated by a random boundary. */
+function multipart(text: string, attachments: NonNullable<OutgoingMail["attachments"]>): string[] {
+  const boundary = randomUUID();
+  const files = attachments.flatMap((file) => [
+    `--${boundary}`,
+    `Content-Type: ${oneLine(file.mediaType)}`,
+    "Content-Transfer-Encoding: base64",
+    `Content-Disposition: attachment; filename*=UTF-8''${encodeURIComponent(oneLine(file.fileName))}`,
+    "",
+    ...base64Lines(Buffer.from(file.bytes)),
+  ]);
+  return [`Content-Type: multipart/mixed; boundary="${boundary}"`, "", `--${boundary}`, ...textPart(text), ...files, `--${boundary}--`];
 }
 
 export class SmtpMailer implements Mailer {

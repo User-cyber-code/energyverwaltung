@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import type {
   AccessMode,
+  AdminAccountDTO,
   ChangeRequestDTO,
   ContractDTO,
   ContractFileDTO,
@@ -19,12 +20,17 @@ import type {
   LocationFieldsDTO,
   MeterReadingDTO,
   PortalSnapshot,
+  PowerOfAttorneyDTO,
+  PurchaseBundleDTO,
   SupplyPointFields,
+  WhatsAppContactDTO,
+  WhatsAppMessageDTO,
 } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { TEAM_SUPPORT } from "@/shared/support";
-import { portalApi, type EmployeePayload, type InvoiceUpload, type LetterUpload, type ReadingCorrectionFields } from "./api/portalApi";
+import { portalApi, type AdminAccountPayload, type EmployeePayload, type SnapshotResponse, type InvoiceUpload, type LetterUpload, type ReadingCorrectionFields } from "./api/portalApi";
 import { AccessPortalDialog } from "./dialogs/AccessPortalDialog";
+import { AdminAccountDialog } from "./dialogs/AdminAccountDialog";
 import { AdminLoginDialog } from "./dialogs/AdminLoginDialog";
 import { AiInvoiceDialog } from "./dialogs/AiInvoiceDialog";
 import { AiLetterDialog } from "./dialogs/AiLetterDialog";
@@ -43,6 +49,8 @@ import { QuotaNotice, QuotaRequestsPanel } from "./components/MeterQuota";
 import { NewSupplyDialog } from "./dialogs/NewSupplyDialog";
 import { RequestQuestionDialog } from "./dialogs/RequestQuestionDialog";
 import { RecordEditorDialog, type Draft, type EditorTarget } from "./dialogs/RecordEditorDialog";
+import { ContractChangeDialog, GridOperatorDialog, PowerOfAttorneyDialog } from "./dialogs/ServiceDialogs";
+import { WhatsAppAnswerDialog, WhatsAppContactDialog, WhatsAppNumberDialog } from "./dialogs/WhatsAppDialogs";
 import { usePortal } from "./hooks/usePortal";
 import { Sidebar } from "./layout/Sidebar";
 import { TabBar } from "./layout/TabBar";
@@ -50,15 +58,19 @@ import { Topbar } from "./layout/Topbar";
 import { ALL_YEARS } from "@/shared/invoiceYears";
 import { placesOfSites } from "@/shared/places";
 import { LOCATION_FIELDS } from "@/shared/recordFields";
-import type { View } from "./navigation";
+import { visibleAreas, type View } from "./navigation";
 import { AiCenterView } from "./views/AiCenterView";
+import { AutopilotView } from "./views/AutopilotView";
 import { ChangesView } from "./views/ChangesView";
 import { ContractsView } from "./views/ContractsView";
+import { CostsView } from "./views/CostsView";
 import { DashboardView, greetingFor } from "./views/DashboardView";
 import { InvoicesView } from "./views/InvoicesView";
 import { LocationsView } from "./views/LocationsView";
+import { MandatesView } from "./views/MandatesView";
 import { MetersView } from "./views/MetersView";
 import { SettingsView } from "./views/SettingsView";
+import { WhatsAppView } from "./views/WhatsAppView";
 
 /** At most one dialog is open at a time (besides the contract detail popup). */
 type OpenDialog =
@@ -82,13 +94,21 @@ type OpenDialog =
   /** Meter photo or bill upload; contractId preselects the meter. */
   | { kind: "meterReading"; mode: ReadingMode; contractId?: number }
   | { kind: "quotaRequest" }
+  | { kind: "admin"; admin: AdminAccountDTO | null }
+  | { kind: "whatsappNumber" }
+  | { kind: "whatsappContact"; contact: WhatsAppContactDTO | null }
+  | { kind: "whatsappAnswer"; message: WhatsAppMessageDTO }
+  | { kind: "gridOperator"; contract: ContractDTO }
+  | { kind: "contractChange"; contract: ContractDTO }
+  | { kind: "powerOfAttorney"; location: LocationDTO }
   | { kind: "editor"; target: EditorTarget };
 
 const NO_DIALOG: OpenDialog = { kind: "none" };
 
 /** Keeps only the editable location fields (the calculated figures are not sent). */
 function pickLocationFields(draft: Draft): Omit<LocationFieldsDTO, "id"> {
-  return Object.fromEntries(LOCATION_FIELDS.map(([key]) => [key, String(draft[key] ?? "")])) as Omit<LocationFieldsDTO, "id">;
+  const texts = Object.fromEntries(LOCATION_FIELDS.map(([key]) => [key, String(draft[key] ?? "")]));
+  return { ...texts, areaM2: draft.areaM2 ? Number(draft.areaM2) : null } as Omit<LocationFieldsDTO, "id">;
 }
 
 /** Removes the database id so a DTO can be sent as an update payload. */
@@ -103,6 +123,8 @@ function newLocationDraft(): Draft {
   return {
     name: "Neuer Standort",
     address: "",
+    usage: "",
+    areaM2: null,
     costCenter: "",
     notes: "",
     contact: "",
@@ -120,11 +142,13 @@ function newInvoiceDraft(): Draft {
 export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot }) {
   const { snapshot, capabilities, run } = usePortal(initialSnapshot);
   const { session, contracts, locations } = snapshot;
-  const { isService, isAdmin, canDirectEdit, canUpload } = capabilities;
+  const { isService, isAdmin, canDirectEdit, canUpload, canReadMeters, canRequestChanges } = capabilities;
 
   const [view, setView] = useState<View>(isService ? "Kunden" : "Dashboard");
-  /** "Kunden" exists only for LORE staff; everybody else falls back to the dashboard. */
-  const activeView: View = view === "Kunden" && !isService ? "Dashboard" : view;
+  const areas = useMemo(() => visibleAreas(capabilities), [capabilities]);
+  /** A page the person may not see falls back to the first one of the menu. */
+  const activeArea = areas.find((area) => area.pages.some((page) => page.view === view)) ?? areas[0];
+  const activeView: View | undefined = activeArea?.pages.some((page) => page.view === view) ? view : activeArea?.pages[0].view;
   const [query, setQuery] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [year, setYear] = useState(ALL_YEARS);
@@ -377,13 +401,24 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   };
 
   /** Texts for the bell: open requests (LORE) or LORE's answers (customer). */
-  const alerts = snapshot.quotaRequests.map((r) =>
+  const openQuestions = snapshot.whatsapp.messages.filter((message) => message.status === "rueckfrage").length;
+  const overdueMails = snapshot.dispatches.filter((dispatch) => dispatch.overdue).length;
+  /** Shown on the dashboard and behind the bell. */
+  const tasks: { text: string; action: string; view: View }[] = [
+    ...(openQuestions ? [{ text: openQuestions === 1 ? "1 Foto oder Dokument aus WhatsApp wartet auf Ihre Bestätigung." : `${openQuestions} Fotos oder Dokumente aus WhatsApp warten auf Ihre Bestätigung.`, action: "Zuordnen", view: "WhatsApp" as const }] : []),
+    ...(overdueMails ? [{ text: overdueMails === 1 ? "1 versendeter Zählerstand oder Beleg ist noch nicht bestätigt." : `${overdueMails} versendete Zählerstände oder Belege sind noch nicht bestätigt.`, action: "Erinnern", view: "Autopilot" as const }] : []),
+  ];
+  const quotaAlerts = snapshot.quotaRequests.map((r) =>
     isService
       ? `${r.company} fragt ${r.extraMeters} zusätzliche Zählpunkte an.`
       : r.status === "offen"
         ? `Ihre Anfrage über ${r.extraMeters} Zählpunkte wird von LORE geprüft.`
         : `LORE hat Ihre Anfrage über ${r.extraMeters} Zählpunkte ${r.status}.`,
   );
+  const alerts = [
+    ...quotaAlerts,
+    ...tasks.map((task) => task.text),
+  ];
 
   /** Opens the meter photo upload, optionally for one meter (closes the contract popup). */
   const recordReading = (contract?: ContractDTO) => {
@@ -391,9 +426,38 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     setDialog({ kind: "meterReading", mode: "photo", contractId: contract?.id });
   };
 
-  /** Saves company name and logo. */
-  const saveCompany = async (name: string, logo: string) => {
-    if (await run(() => portalApi.saveCompany(name, logo))) closeDialog();
+  /** Runs a call and closes the open dialog when it succeeded. */
+  const runAndClose = async (call: () => Promise<unknown>) => {
+    if (await run(call)) closeDialog();
+  };
+
+  // ── One-click mails, requests to LORE, WhatsApp ────────────────────────
+
+  /** Sends a prepared mail and says where it went; in the demo nothing leaves the server. */
+  const sendPrepared = async (what: string, call: () => Promise<SnapshotResponse>) => {
+    const result = await run(call);
+    if (!result) return;
+    const [latest] = result.snapshot.dispatches;
+    showMessage(session.demoMode ? `In der Demo wird nichts wirklich verschickt. Empfänger wäre ${latest.recipient}.` : `Gesendet an ${latest.recipient}. Antworten kommen direkt zu Ihnen.`, { title: `${what} versendet`, tone: "success" });
+  };
+
+  /** LORE collects offers for the contracts of one bundle. */
+  const requestOffers = async ({ type, contractIds }: PurchaseBundleDTO) => {
+    if (!(await askConfirm("Angebote anfragen?", `LORE holt vergleichbare Angebote für ${contractIds.length} ${contractIds.length === 1 ? "Vertrag" : "Verträge"} (${type}) ein. Das ist unverbindlich.`, "Anfragen"))) return;
+    if (await run(() => portalApi.requestOffers(contractIds))) showRequests();
+  };
+
+  const dismissWhatsApp = async (message: WhatsAppMessageDTO) => {
+    if (await askConfirm("Nachricht verwerfen?", "Die Datei wird gelöscht und nichts gebucht.", "Verwerfen")) await run(() => portalApi.dismissWhatsApp(message.id));
+  };
+
+  const removeWhatsAppContact = async (contact: WhatsAppContactDTO) => {
+    if (await askConfirm("Kontakt entfernen?", `${contact.name} kann danach nichts mehr an die Nummer schicken.`, "Entfernen")) await runAndClose(() => portalApi.removeWhatsAppContact(contact.id));
+  };
+
+  const revokePowerOfAttorney = async ({ id, locationId }: PowerOfAttorneyDTO) => {
+    const site = locations.find((location) => location.id === locationId)?.name;
+    if (await askConfirm("Vollmacht widerrufen?", `LORE darf dann nicht mehr für ${site} handeln. Das Dokument bleibt als Nachweis gespeichert.`, "Widerrufen")) await run(() => portalApi.revokePowerOfAttorney(id));
   };
 
   /** After an invitation: shows the link to pass on, or confirms the sent e-mail. */
@@ -409,6 +473,14 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     const result = await run(() => portalApi.saveEmployee(employee));
     if (!result) return;
     if (isNew && !employee.password) invitationDone(employee, result.invitationLink);
+    else closeDialog();
+  };
+
+  /** Owner or LORE: a further admin of the company. */
+  const saveAdmin = async (admin: AdminAccountPayload) => {
+    const result = await run(() => portalApi.saveAdminAccount(admin));
+    if (!result) return;
+    if (admin.id === undefined) invitationDone(admin, result.invitationLink);
     else closeDialog();
   };
 
@@ -434,15 +506,14 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     <main className="app-shell">
       <Sidebar
         open={mobileMenu}
+        areas={areas}
         view={activeView}
         session={session}
         company={snapshot.company}
         contact={snapshot.contact}
-        contractCount={contracts.length}
-        openRequestCount={snapshot.changeRequests.filter((r) => r.status !== "Übernommen").length}
+        counts={{ Dokumente: openQuestions, Autopilot: overdueMails, Anfragen: snapshot.changeRequests.filter((r) => r.status !== "Übernommen").length }}
         onNavigate={switchView}
-        onEditCompany={() => setDialog({ kind: "company" })}
-        customerCount={snapshot.customers.length}
+        onOpenCompany={() => (isService ? switchView("Kunden") : isAdmin ? setDialog({ kind: "company" }) : undefined)}
         onLogout={session.demoMode ? undefined : logout}
       />
       <section className="workspace">
@@ -455,7 +526,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           showAccessSwitch={session.canSwitchView}
           onAccessChange={onTopbarAccess}
           alerts={alerts}
-          onPhoto={activeView === "Dashboard" && canUpload ? () => recordReading() : undefined}
+          onPhoto={activeView === "Dashboard" && canReadMeters ? () => recordReading() : undefined}
           onBill={activeView === "Dashboard" && canUpload ? () => setDialog({ kind: "aiInvoice" }) : undefined}
         />
         <div className="content">
@@ -475,6 +546,12 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               onDismiss={(id) => void run(() => portalApi.dismissMeterRequest(id))}
             />
           )}
+          {activeArea?.pages.length > 1 && (
+            <div className="segments page-tabs" role="group" aria-label={activeArea.label}>
+              {activeArea.pages.map((page) => <button key={page.view} aria-pressed={page.view === activeView} onClick={() => switchView(page.view)}>{page.label}</button>)}
+            </div>
+          )}
+          {!activeArea && <p className="empty-state">Für Ihren Zugang ist noch kein Bereich freigegeben. Bitte wenden Sie sich an Ihren Administrator.</p>}
           {activeView === "Kunden" && (
             <CustomersView
               customers={snapshot.customers}
@@ -489,6 +566,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
             <DashboardView
               title={isService ? `${snapshot.company.name}.` : greetingFor(session.displayName)}
               figures={snapshot.dashboard}
+              tasks={tasks}
               onOpen={openContract}
               go={switchView}
               rows={filteredLocations}
@@ -506,6 +584,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               onOpen={openContract}
               onEdit={editContract}
               canUpload={canUpload}
+              canReadMeters={canReadMeters}
               onPhoto={recordReading}
               onBill={() => setDialog({ kind: "meterReading", mode: "bill" })}
               quota={snapshot.meterQuota}
@@ -539,6 +618,64 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
               onDelete={deleteInvoice}
             />
           )}
+          {activeView === "WhatsApp" && (
+            <WhatsAppView
+              whatsapp={snapshot.whatsapp}
+              contracts={contracts}
+              isService={isService}
+              canManage={capabilities.canManageEmployees}
+              demoMode={session.demoMode}
+              actions={{
+                onOpenContract: openContract,
+                onAnswer: (message) => setDialog({ kind: "whatsappAnswer", message }),
+                onDismiss: (message) => void dismissWhatsApp(message),
+                onEditNumber: () => setDialog({ kind: "whatsappNumber" }),
+                onEditContact: (contact) => setDialog({ kind: "whatsappContact", contact }),
+                onSample: (contactId, isClear) => void run(() => portalApi.receiveWhatsAppSample(contactId, isClear)),
+              }}
+            />
+          )}
+          {activeView === "Autopilot" && (
+            <AutopilotView
+              company={snapshot.company}
+              contracts={contracts}
+              readings={snapshot.readings}
+              invoices={snapshot.invoices}
+              entities={snapshot.entities}
+              dispatches={snapshot.dispatches}
+              canSendReadings={canRequestChanges}
+              canSendBills={capabilities.canSendBills}
+              actions={{
+                onSendReading: (contract) => void sendPrepared("Zählerstand", () => portalApi.sendReading(contract.id)),
+                onSendBill: (invoice) => void sendPrepared("Rechnung", () => portalApi.sendBill(invoice.id)),
+                onEditGridOperator: (contract) => setDialog({ kind: "gridOperator", contract }),
+                onEditBillEmail: () => (isAdmin || isService ? setDialog({ kind: "company" }) : showMessage("Die Adresse der Buchhaltung trägt ein Administrator in den Einstellungen ein.", { tone: "info" })),
+                onRemind: (dispatch) => void sendPrepared("Erinnerung", () => portalApi.remindDispatch(dispatch.id)),
+                onConfirm: (dispatch) => void run(() => portalApi.confirmDispatch(dispatch.id)),
+              }}
+            />
+          )}
+          {activeView === "Kosten" && (
+            <CostsView
+              figures={snapshot.dashboard}
+              locations={locations}
+              contracts={contracts}
+              intelligence={snapshot.intelligence}
+              canRequest={canRequestChanges && !isService}
+              onOpenContract={openContract}
+              onEditLocation={editLocation}
+              onRequestOffers={(bundle) => void requestOffers(bundle)}
+            />
+          )}
+          {activeView === "Vollmachten" && (
+            <MandatesView
+              locations={locations}
+              powersOfAttorney={snapshot.powersOfAttorney}
+              canSign={capabilities.canSignForCompany && (session.demoMode || !session.canSwitchView)}
+              onSign={(location) => setDialog({ kind: "powerOfAttorney", location })}
+              onRevoke={(powerOfAttorney) => void revokePowerOfAttorney(powerOfAttorney)}
+            />
+          )}
           {activeView === "KI-Center" && (
             <AiCenterView
               onInvoice={() => setDialog({ kind: "aiInvoice" })}
@@ -564,33 +701,32 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           )}
           {activeView === "Einstellungen" && (
             <SettingsView
-              demoMode={session.demoMode}
-              canSwitchView={session.canSwitchView}
-              onResetData={resetDemo}
-              accessMode={session.accessMode}
-              onSwitchAccess={(mode) => switchAccess(mode)}
-              customerRole={session.customerRole}
-              onChangeRole={(role) => switchAccess("customer", role)}
-              canDirectEdit={canDirectEdit}
-              companyProfile={snapshot.company}
-              onEditCompany={() => setDialog({ kind: "company" })}
-              onOpenAccess={() => setDialog({ kind: "accessPortal" })}
+              session={session}
+              capabilities={capabilities}
+              company={snapshot.company}
+              admins={snapshot.admins}
               employees={snapshot.employees}
               userUsage={{ used: snapshot.usersInUse, max: snapshot.plan.maxUsers }}
-              isAdmin={isAdmin}
-              onManageEmployee={(employee) =>
-                setDialog({ kind: capabilities.canManageEmployees ? "employee" : "adminLogin", employee })
-              }
               platformInvoices={snapshot.platformInvoices}
-              onInviteCustomer={() => setDialog({ kind: "inviteCustomer" })}
+              actions={{
+                onEditCompany: () => setDialog({ kind: "company" }),
+                onEditEmployee: (employee) => setDialog({ kind: "employee", employee }),
+                onEditAdmin: (admin) => setDialog({ kind: "admin", admin }),
+                onSwitchAccess: (mode) => void switchAccess(mode),
+                onChangeRole: (role) => void switchAccess("customer", role),
+                onOpenAccess: () => setDialog({ kind: "accessPortal" }),
+                onInviteCustomer: () => setDialog({ kind: "inviteCustomer" }),
+                onResetData: () => void resetDemo(),
+              }}
             />
           )}
         </div>
       </section>
       <TabBar
+        areas={areas}
         view={activeView}
         onNavigate={switchView}
-        onPhoto={canUpload ? () => recordReading() : undefined}
+        onPhoto={canReadMeters ? () => recordReading() : undefined}
         onToggleMenu={() => setMobileMenu(!mobileMenu)}
       />
 
@@ -600,7 +736,13 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
         files={snapshot.contractFiles}
         contact={snapshot.contact}
         canDirectEdit={canDirectEdit}
-        canUpload={canUpload}
+        canUpload={canUpload || canReadMeters}
+        deadline={snapshot.dashboard.deadlines.find((candidate) => candidate.contractId === selected?.id)}
+        canRequestChanges={canRequestChanges && !isService}
+        onRequestChange={(contract) => {
+          setSelectedId(null);
+          setDialog({ kind: "contractChange", contract });
+        }}
         onRecordReading={recordReading}
         invoices={snapshot.invoices}
         onDeleteInvoice={deleteInvoice}
@@ -698,6 +840,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
       {dialog.kind === "employee" && (
         <EmployeeAccessDialog
           employee={dialog.employee}
+          locations={locations}
           userUsage={{ used: snapshot.usersInUse, max: snapshot.plan.maxUsers }}
           onClose={closeDialog}
           onSave={saveEmployee}
@@ -710,8 +853,33 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
           open
           profile={snapshot.company}
           onClose={closeDialog}
-          onSave={(profile) => saveCompany(profile.name, profile.logo)}
+          onSave={(profile) => runAndClose(() => portalApi.saveCompany(profile))}
         />
+      )}
+      {dialog.kind === "admin" && <AdminAccountDialog admin={dialog.admin} onClose={closeDialog} onSave={saveAdmin} />}
+      {dialog.kind === "whatsappNumber" && (
+        <WhatsAppNumberDialog whatsapp={snapshot.whatsapp} company={snapshot.company.name} onClose={closeDialog} onSave={(number, phoneId) => runAndClose(() => portalApi.saveWhatsAppNumber(number, phoneId))} />
+      )}
+      {dialog.kind === "whatsappContact" && (
+        <WhatsAppContactDialog contact={dialog.contact} locations={locations} onClose={closeDialog} onSave={(contact) => runAndClose(() => portalApi.saveWhatsAppContact(contact))} onRemove={(contact) => void removeWhatsAppContact(contact)} />
+      )}
+      {dialog.kind === "whatsappAnswer" && (
+        <WhatsAppAnswerDialog message={dialog.message} contracts={contracts} onClose={closeDialog} onAnswer={(contractId, value) => runAndClose(() => portalApi.answerWhatsApp(dialog.message.id, contractId, value))} />
+      )}
+      {dialog.kind === "gridOperator" && (
+        <GridOperatorDialog contract={dialog.contract} onClose={closeDialog} onSave={(name, email) => runAndClose(() => portalApi.saveGridOperator(dialog.contract.id, name, email))} />
+      )}
+      {dialog.kind === "contractChange" && (
+        <ContractChangeDialog
+          contract={dialog.contract}
+          onClose={closeDialog}
+          onSend={async (change, file) => {
+            if (await run(() => portalApi.requestContractChange(change, file))) showRequests();
+          }}
+        />
+      )}
+      {dialog.kind === "powerOfAttorney" && (
+        <PowerOfAttorneyDialog location={dialog.location} company={snapshot.company.name} onClose={closeDialog} onSign={(data) => runAndClose(() => portalApi.signPowerOfAttorney({ ...data, locationId: dialog.location.id }))} />
       )}
     </main>
   );

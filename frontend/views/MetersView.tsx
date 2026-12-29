@@ -16,6 +16,7 @@ export function MetersView({
   onOpen,
   onEdit,
   canUpload,
+  canReadMeters,
   onPhoto,
   onBill,
   quota,
@@ -26,6 +27,8 @@ export function MetersView({
   onOpen: (contract: ContractDTO) => void;
   onEdit: (contract: ContractDTO) => void;
   canUpload: boolean;
+  /** May record readings by photo. */
+  canReadMeters: boolean;
   /** Opens the photo upload; with a contract the meter is preselected. */
   onPhoto: (contract?: ContractDTO) => void;
   onBill: () => void;
@@ -40,12 +43,10 @@ export function MetersView({
       <PageHead        title="Zählpunkte"
         text="Jede Lieferstelle eindeutig einem Vertrag und Standort zugeordnet."
         action={
-          canUpload && (
-            <div className="head-actions">
-              <button className="secondary-action" onClick={onBill}><FileText size={17} /> Abrechnung hochladen</button>
-              <button className="primary" onClick={() => onPhoto()}><Camera size={17} /> Zählerfoto hochladen</button>
-            </div>
-          )
+          <div className="head-actions">
+            {canUpload && <button className="secondary-action" onClick={onBill}><FileText size={17} /> Abrechnung hochladen</button>}
+            {canReadMeters && <button className="primary" onClick={() => onPhoto()}><Camera size={17} /> Zählerfoto</button>}
+          </div>
         }
       />
       <div className={`quota-bar ${share >= 90 ? "tight" : ""}`}>
@@ -94,7 +95,7 @@ export function MetersView({
                 >
                   Vertrag öffnen <ChevronRight size={16} />
                 </button>
-                {canUpload && (
+                {canReadMeters && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();

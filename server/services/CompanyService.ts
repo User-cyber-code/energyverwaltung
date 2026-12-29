@@ -11,12 +11,12 @@ import type { CompanyProfileInput } from "./inputs";
 export class CompanyService {
   constructor(private readonly db: Database) {}
 
-  /** Saves name and logo of the caller's company. */
+  /** Saves name, logo and bookkeeping address of the caller's company. */
   async updateProfile(principal: Principal, input: CompanyProfileInput): Promise<void> {
     ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      await db.update(tenants).set({ name: input.name, logo: input.logo }).where(eq(tenants.id, principal.tenantId));
+      await db.update(tenants).set(input).where(eq(tenants.id, principal.tenantId));
       await AuditLog.record(
         db,
         principal,

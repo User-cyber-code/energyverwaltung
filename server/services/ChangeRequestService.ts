@@ -10,16 +10,18 @@ import type { UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ConflictError, ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
+import { ensureSiteVisible } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import { changeRequests, contracts, storedFiles } from "@/server/db/schema";
 import type { FileCompressor } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
-import { isRequestOpen, nextRequestStatus, type RequestStatus, type RequestUrgency } from "@/shared/domain";
+import { CANCELLATION_STATES, isRequestOpen, nextRequestStatus, type RequestStatus, type RequestUrgency } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
-import type { ChangeableContractField } from "@/shared/recordFields";
+import { formatReading, parseGermanNumber } from "@/shared/numbers";
+import { contractFieldLabel, type ChangeableContractField } from "@/shared/recordFields";
 import { AuditLog } from "./AuditLog";
 import { ContractService } from "./ContractService";
-import type { SupplyPointInput } from "./inputs";
+import type { ContractChangeInput, SupplyPointInput } from "./inputs";
 
 /** Data needed to file a request. */
 export type NewRequest = {
@@ -38,6 +40,8 @@ export type NewRequest = {
 };
 
 const DEFAULT_ASSIGNEE = "LORE Service-Team";
+/** Shown as site of a request that covers several contracts. */
+const OFFER_SITE = "Mehrere Objekte";
 
 /** File columns of a request. */
 type EvidenceFields = { evidence: string; evidenceFileId: number | null };
@@ -59,6 +63,60 @@ export class ChangeRequestService {
       store: async (db, principal, contractId) =>
         compressed ? { evidence: compressed.fileName, evidenceFileId: await storeFile(db, principal, contractId ?? null, "evidence", compressed) } : { evidence: "" },
     };
+  }
+
+  /** The customer asks LORE to change one value of a contract; "Übernommen" writes it into the contract. */
+  async requestChange(principal: Principal, input: ContractChangeInput, file: UploadedDocument | null = null): Promise<string> {
+    ensureAllowed(capabilities(principal).canRequestChanges, DENIED.noRequests);
+    if (input.field === "cancellationState" && !CANCELLATION_STATES.some((state) => state === input.newValue)) {
+      throw new ValidationError("Bitte einen Kündigungsstatus aus der Liste wählen.");
+    }
+    const evidence = await this.prepareEvidence(file);
+    return this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const contract = await ContractService.requireOwned(db, principal, input.contractId);
+      const oldValue = contract[input.field] || "leer";
+      if (oldValue === input.newValue) throw new ValidationError("Dieser Wert steht bereits im Vertrag.");
+      if (input.field === "meter") await ContractService.assertMeterFree(db, principal.tenantId, input.newValue, contract.id);
+      const field = contractFieldLabel(input.field);
+      const number = await this.file(db, principal, {
+        contractNumber: contract.number,
+        site: contract.site,
+        fieldKey: input.field,
+        field,
+        oldValue,
+        newValue: input.newValue,
+        reason: input.reason,
+        urgency: input.urgency,
+        ...(await evidence.store(db, principal, contract.id)),
+      });
+      await AuditLog.record(db, principal, "Änderung bei LORE angefragt", `${number} · ${contract.number} · ${field}: ${oldValue} → ${input.newValue}`);
+      return number;
+    });
+  }
+
+  /** The customer asks LORE for comparable offers for several contracts at once. */
+  async requestOffers(principal: Principal, contractIds: number[]): Promise<string> {
+    ensureAllowed(capabilities(principal).canRequestChanges, DENIED.noRequests);
+    return this.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      const chosen = [];
+      for (const id of new Set(contractIds)) chosen.push(await ContractService.requireOwned(db, principal, id));
+      const kwh = chosen.reduce((sum, contract) => sum + (parseGermanNumber(contract.consumption) ?? 0), 0);
+      const number = await this.file(db, principal, {
+        contractNumber: chosen.length === 1 ? chosen[0].number : `${chosen.length} Verträge`,
+        site: chosen.length === 1 ? chosen[0].site : OFFER_SITE,
+        fieldKey: null,
+        field: "Angebote einholen",
+        oldValue: [...new Set(chosen.map((contract) => contract.provider).filter(Boolean))].join(", ") || "leer",
+        newValue: `${chosen.length} ${chosen.length === 1 ? "Vertrag" : "Verträge"}, zusammen ${formatReading(kwh, 0)} kWh pro Jahr`,
+        reason: chosen.map((contract) => `${contract.number}: ${contract.site}, ${contract.type}, Zähler ${contract.meter}, Vertragsende ${contract.end || "offen"}`).join("\n"),
+        urgency: "Normal",
+        evidence: "",
+      });
+      await AuditLog.record(db, principal, "Angebote bei LORE angefragt", `${number} · ${chosen.length} Verträge`);
+      return number;
+    });
   }
 
   /** Corrects a "new meter" request. */
@@ -88,7 +146,7 @@ export class ChangeRequestService {
 
   /** Takes a request back; it disappears from the list, the history keeps the entry. */
   async withdraw(principal: Principal, requestId: number): Promise<void> {
-    ensureAllowed(capabilities(principal).canDirectEdit, DENIED.readOnly);
+    ensureAllowed(capabilities(principal).canRequestChanges, DENIED.noRequests);
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const request = await this.requireOpen(db, principal, requestId);
@@ -169,6 +227,8 @@ export class ChangeRequestService {
       .where(and(eq(changeRequests.id, requestId), eq(changeRequests.tenantId, principal.tenantId)))
       .for("update");
     if (!request) throw new NotFoundError("Antrag nicht gefunden.");
+    // A bundled offer request names no single site; it belongs to the whole company.
+    if (request.site !== OFFER_SITE) await ensureSiteVisible(db, principal, request.site, "Antrag nicht gefunden.");
     return request;
   }
 

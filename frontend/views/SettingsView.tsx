@@ -1,239 +1,192 @@
-/** Settings: active role, rights matrix, company profile, employees and LORE billing. */
-import { ChevronRight, Download } from "lucide-react";
+/** Settings: people and their rights, the company's own brand, and the switches of LORE and the demo. */
+import Image from "next/image";
+import { Building2, Plus } from "lucide-react";
 import {
   CUSTOMER_ROLES,
   type AccessMode,
+  type AdminAccountDTO,
   type CompanyProfileDTO,
   type CustomerRole,
   type EmployeeDTO,
+  type EmployeeRights,
   type PlatformInvoiceDTO,
+  type SessionDTO,
 } from "@/shared/domain";
-import { SHOW_PLAN_PRICES } from "@/shared/plans";
+import type { Capabilities } from "@/shared/permissions";
+import { MAX_EXTRA_ADMINS, SHOW_PLAN_PRICES } from "@/shared/plans";
 import { AccessModeOptions } from "../components/AccessModeOptions";
-import { showMessage } from "../components/Messages";
 import { PageHead } from "../components/PageHead";
 
-/** Headline of the active role banner. */
-function roleTitle(accessMode: AccessMode, customerRole: CustomerRole): string {
-  if (accessMode === "service") return "LORE Konzernzugang · Vollzugriff";
-  if (accessMode === "admin") return "Kunden-Admin · Rechteverwaltung";
-  return `Kundenzugang · ${customerRole}`;
+/** The three columns of the table, in the words of the presentation. */
+function rightsSummary(rights: EmployeeRights): { portfolio: string; accounting: string; editing: string } {
+  return {
+    portfolio: !rights.contractsView ? "Nein" : rights.locationIds ? "Nur zugewiesen" : rights.contractsEdit ? "Sichtbar" : "Ansicht",
+    accounting: rights.invoicesView ? "Sichtbar" : "Nein",
+    editing: rights.contractsEdit ? "Ja" : rights.requests ? "Beschränkt" : "Nein",
+  };
 }
 
-/** Explanation of what the active role may do. */
-function roleDescription(accessMode: AccessMode, canDirectEdit: boolean): string {
-  if (accessMode === "service") return "Alle Vertrags-, Zählpunkt-, Rechnungs- und Stammdaten sind bearbeitbar.";
-  if (accessMode === "admin") return "Konzernprofil, Mitarbeiterzugang und Zugriffsrechte können verwaltet werden.";
-  return canDirectEdit
-    ? "Verträge, Zählpunkte und Stammdaten sind innerhalb des Pakets direkt änderbar."
-    : "Diese Rolle besitzt ausschließlich freigegebene Lese- und Downloadrechte.";
+/** Who changes what: directly, or through LORE. */
+const RESPONSIBILITIES: [title: string, items: string[]][] = [
+  ["Sie ändern direkt", ["Verträge und Zählpunkte innerhalb des Pakets", "Ansprechpartner und Kontaktdaten", "Kostenstelle, Fläche, Nutzung und Notizen", "Dokumente und Zählerstände"]],
+  ["LORE gibt frei", ["Zählpunkte über das Paket hinaus (kostenpflichtig)", "Angefragte Änderungen", "Korrekturen aus Abrechnungen"]],
+  ["LORE übernimmt", ["Rechnungs- und Vertragsprüfung", "Klärfälle und Versorgerkontakt", "An- und Abmeldungen, Leerstände", "Lückenlose Änderungshistorie"]],
+];
+
+/** One line of the people table. */
+function PersonRow({ name, detail, active, portfolio, accounting, editing, onEdit }: ReturnType<typeof rightsSummary> & { name: string; detail: string; active: boolean; onEdit?: () => void }) {
+  const cells = (
+    <>
+      <span><strong>{name}</strong><small>{detail}{!active && ", gesperrt"}</small></span>
+      <span data-label="Portfolio">{portfolio}</span>
+      <span data-label="Buchhaltung">{accounting}</span>
+      <span data-label="Bearbeiten">{editing}</span>
+    </>
+  );
+  return onEdit ? <button className="people-row" onClick={onEdit}>{cells}</button> : <div className="people-row">{cells}</div>;
 }
 
-/** Settings page: role banner, rights matrix, setting cards, LORE billing. */
-export function SettingsView({
-  demoMode,
-  canSwitchView,
-  onResetData,
-  accessMode,
-  onSwitchAccess,
-  customerRole,
-  onChangeRole,
-  canDirectEdit,
-  companyProfile,
-  onEditCompany,
-  onOpenAccess,
-  employees,
-  userUsage,
-  isAdmin,
-  onManageEmployee,
-  platformInvoices,
-  onInviteCustomer,
-}: {
-  demoMode: boolean;
-  canSwitchView: boolean;
-  onResetData: () => void;
-  accessMode: AccessMode;
-  onSwitchAccess: (mode: AccessMode) => void;
-  customerRole: CustomerRole;
-  onChangeRole: (role: CustomerRole) => void;
-  canDirectEdit: boolean;
-  companyProfile: CompanyProfileDTO;
-  onEditCompany: () => void;
-  onOpenAccess: () => void;
+const ALL_RIGHTS = { portfolio: "Sichtbar", accounting: "Sichtbar", editing: "Ja" };
+
+export function SettingsView({ session, capabilities, company, admins, employees, userUsage, platformInvoices, actions }: {
+  session: SessionDTO;
+  capabilities: Capabilities;
+  company: CompanyProfileDTO;
+  /** Owner first; empty for people who do not manage accounts. */
+  admins: AdminAccountDTO[];
   employees: EmployeeDTO[];
-  /** Accounts in use and the plan limit, e.g. { used: 3, max: 5 }. */
+  /** Accounts in use and the plan limit. */
   userUsage: { used: number; max: number };
-  isAdmin: boolean;
-  /** Opens the editor for an employee, or for a new one with null. */
-  onManageEmployee: (employee: EmployeeDTO | null) => void;
   platformInvoices: PlatformInvoiceDTO[];
-  onInviteCustomer: () => void;
+  actions: {
+    onEditCompany: () => void;
+    /** null = new. */
+    onEditEmployee: (employee: EmployeeDTO | null) => void;
+    onEditAdmin: (admin: AdminAccountDTO | null) => void;
+    onSwitchAccess: (mode: AccessMode) => void;
+    onChangeRole: (role: CustomerRole) => void;
+    onOpenAccess: () => void;
+    onInviteCustomer: () => void;
+    onResetData: () => void;
+  };
 }) {
-  const canManage = isAdmin || accessMode === "service";
-  /** Plans have one user per customer, so further accounts exist only where they were created before. */
-  const showEmployees = userUsage.max > 1 || employees.length > 0;
+  const { demoMode, canSwitchView, accessMode, customerRole } = session;
+  /** Only the owner and LORE decide about further admins. */
+  const managesAdmins = capabilities.isService || admins.some((admin) => admin.isOwner && admin.id === session.userId);
+  const extraAdmins = admins.filter((admin) => !admin.isOwner).length;
+
   return (
     <>
-      <PageHead title="Einstellungen" text="Unternehmen, Benutzer und Benachrichtigungen verwalten." />
-      <section className="panel permission-banner">
-        <div>
-          <span>{demoMode ? "Aktive Demo-Rolle" : canSwitchView ? "Aktive Ansicht" : "Ihre Rolle"}</span>
-          <strong>{roleTitle(accessMode, customerRole)}</strong>
-          <p>{roleDescription(accessMode, canDirectEdit)}</p>
-        </div>
-        {/* Customers have one fixed role; only LORE staff and the demo can switch. */}
+      <PageHead title="Einstellungen" text="Wer arbeitet mit, wer sieht was, und wie Ihr Portal aussieht." />
+      {capabilities.canManageEmployees && (
+        <section className="panel card">
+          <div className="card-head">
+            <div>
+              <h2>Mitarbeiter und Zugriffsrechte</h2>
+              <p>{userUsage.used} von {userUsage.max} Zugängen belegt</p>
+            </div>
+            <div className="head-actions">
+              {managesAdmins && extraAdmins < MAX_EXTRA_ADMINS && <button className="secondary-action" onClick={() => actions.onEditAdmin(null)}>Administrator einladen</button>}
+              <button className="primary" onClick={() => actions.onEditEmployee(null)}><Plus size={17} /> Mitarbeiter</button>
+            </div>
+          </div>
+          <div className="people">
+            <div className="people-row head"><span>Person</span><span>Portfolio</span><span>Buchhaltung</span><span>Bearbeiten</span></div>
+            {admins.map((admin) => (
+              <PersonRow
+                key={`admin-${admin.id}`}
+                name={`${admin.firstName} ${admin.lastName}`}
+                detail={admin.isOwner ? "Hauptzugang" : "Administrator"}
+                active={admin.active}
+                {...ALL_RIGHTS}
+                onEdit={managesAdmins && !admin.isOwner ? () => actions.onEditAdmin(admin) : undefined}
+              />
+            ))}
+            {employees.map((employee) => (
+              <PersonRow
+                key={employee.id}
+                name={`${employee.firstName} ${employee.lastName}`}
+                detail={employee.rights.role === "Individuell" ? "Eigene Rechte" : employee.rights.role}
+                active={employee.active}
+                {...rightsSummary(employee.rights)}
+                onEdit={() => actions.onEditEmployee(employee)}
+              />
+            ))}
+          </div>
+          <p className="fine-print">Neben dem Hauptzugang sind bis zu {MAX_EXTRA_ADMINS} weitere Administratoren möglich. Jeder Administrator kann Mitarbeiter anlegen.</p>
+        </section>
+      )}
+      <div className="card-grid page-section">
+        <section className="panel card">
+          <h2>Eigene Marke</h2>
+          <div className="brand-preview">
+            {company.logo ? <Image src={company.logo} alt={`${company.name} Logo`} width={48} height={48} unoptimized /> : <Building2 size={22} />}
+            <span><strong>{company.name}</strong><small>{company.billEmail ? `Rechnungen an ${company.billEmail}` : "Noch keine Adresse für die Buchhaltung"}</small></span>
+          </div>
+          {(capabilities.isAdmin || capabilities.isService) && <button className="secondary-action" onClick={actions.onEditCompany}>Name und Logo ändern</button>}
+        </section>
         {canSwitchView && (
-          <div className="permission-selects">
-            <label>
-              <span>Ansicht</span>
-              <select
-                value={accessMode}
-                onChange={(e) => {
-                  const next = e.target.value as AccessMode;
-                  if (next === "admin" && demoMode) onOpenAccess();
-                  else onSwitchAccess(next);
-                }}
-              >
-                <AccessModeOptions />
-              </select>
-            </label>
-            {accessMode === "customer" && (
+          <section className="panel card">
+            <h2>{demoMode ? "Demo-Rolle" : "Ansicht"}</h2>
+            <p>{demoMode ? "Das Portal aus der Sicht von LORE, Administrator oder Kunde ansehen." : "Das Portal so sehen wie Ihr Kunde."}</p>
+            <div className="edit-form one-column">
               <label>
-                <span>Kundenrolle</span>
-                <select value={customerRole} onChange={(e) => onChangeRole(e.target.value as CustomerRole)}>
-                  {CUSTOMER_ROLES.map((role) => (
-                    <option key={role}>{role}</option>
-                  ))}
+                <span>Ansicht</span>
+                <select value={accessMode} onChange={(event) => (event.target.value === "admin" && demoMode ? actions.onOpenAccess() : actions.onSwitchAccess(event.target.value as AccessMode))}>
+                  <AccessModeOptions />
                 </select>
               </label>
-            )}
-          </div>
-        )}
-      </section>
-      <section className="panel rights-matrix">
-        <div className="rights-head">
-          <div>
-            <h3>Wer darf was ändern?</h3>
-          </div>
-          <b>Jede Änderung wird protokolliert</b>
-        </div>
-        <div className="rights-columns">
-          <div>
-            <strong>Kunde ändert direkt</strong>
-            <ul>
-              <li>Verträge und Zählpunkte innerhalb des Pakets</li>
-              <li>Ansprechpartner und Kontaktdaten</li>
-              <li>Kostenstelle und Notizen</li>
-              <li>Dokumente hochladen</li>
-              <li>Zählerstand melden</li>
-            </ul>
-          </div>
-          <div>
-            <strong>LORE gibt frei</strong>
-            <ul>
-              <li>Zählpunkte über das Paket hinaus (kostenpflichtig)</li>
-              <li>Korrekturen aus Abrechnungen</li>
-            </ul>
-          </div>
-          <div>
-            <strong>LORE übernimmt</strong>
-            <ul>
-              <li>Rechnungs- und Vertragsprüfung</li>
-              <li>Klärfälle und Versorgerkontakt</li>
-              <li>An-/Abmeldungen und Leerstände</li>
-              <li>Lückenlose Änderungshistorie</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-      <div className="settings-grid">
-        {demoMode && (
-          <section className="panel setting-card access-card">
-            <h3>Zugangsportal</h3>
-            <p>Kundenbereich oder Konzernverwaltung mit Vollzugriff öffnen.</p>
-            <button onClick={onOpenAccess}>
-              Zugang wechseln <ChevronRight size={16} />
-            </button>
+              {accessMode === "customer" && (
+                <label>
+                  <span>Kundenrolle</span>
+                  <select value={customerRole} onChange={(event) => actions.onChangeRole(event.target.value as CustomerRole)}>
+                    {CUSTOMER_ROLES.map((role) => <option key={role}>{role}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
           </section>
         )}
-        <section className="panel setting-card">
-          <h3>Konzernprofil</h3>
-          <p>{companyProfile.name} · Konzernname und eigenes Logo für das Kundenportal.</p>
-          <button onClick={onEditCompany}>
-            Name & Logo ändern <ChevronRight size={16} />
-          </button>
-        </section>
-        {showEmployees && (
-          <section className="panel setting-card">
-            <h3>Mitarbeiter & Rechte</h3>
-            <p>
-              {userUsage.used} von {userUsage.max} Benutzern Ihres Tarifs belegt
-              {employees.length === 0 ? " · noch keine Mitarbeiter" : ""}
-            </p>
-            {/* One line per employee; a click opens the rights editor for that person. */}
-            {employees.length > 0 && (
-              <ul className="employee-list">
-                {employees.map((employee) => (
-                  <li key={employee.id}>
-                    <button onClick={() => onManageEmployee(employee)}>
-                      <span>{employee.firstName} {employee.lastName}</span>
-                      <small className={employee.active ? "" : "pending"}>{employee.active ? "Aktiv" : "Deaktiviert"}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button onClick={() => onManageEmployee(null)}>
-              {canManage ? "Mitarbeiter hinzufügen" : "Mit Admin-Login öffnen"} <ChevronRight size={16} />
-            </button>
-          </section>
-        )}
-        {accessMode === "service" && (
-          <section className="panel setting-card">
-            <h3>Neuen Kunden einladen</h3>
-            <p>Kundenbereich anlegen und den Kunden-Admin per E-Mail-Link einladen.</p>
-            <button onClick={onInviteCustomer}>
-              Einladung senden <ChevronRight size={16} />
-            </button>
+        {capabilities.isService && (
+          <section className="panel card">
+            <h2>Neuer Kunde</h2>
+            <p>Kundenbereich anlegen und den Hauptzugang per E-Mail einladen.</p>
+            <button className="secondary-action" onClick={actions.onInviteCustomer}>Kunden einladen</button>
           </section>
         )}
         {demoMode && (
-          <section className="panel setting-card">
-            <h3>Benachrichtigungen</h3>
-            <p>Fristen, Rechnungen und Statusänderungen.</p>
-            <button onClick={() => showMessage("Benachrichtigungen für Fristen, Rechnungen und Klärfälle sind aktiviert.", { title: "Demo", tone: "info" })}>
-              Konfigurieren <ChevronRight size={16} />
-            </button>
-          </section>
-        )}
-        {demoMode && (
-          <section className="panel setting-card danger-card">
-            <h3>Demodaten zurücksetzen</h3>
-            <p>Alle manuellen Änderungen auf den Ausgangszustand zurücksetzen.</p>
-            <button onClick={onResetData}>
-              Jetzt zurücksetzen <ChevronRight size={16} />
-            </button>
+          <section className="panel card">
+            <h2>Demodaten</h2>
+            <p>Alle Änderungen verwerfen und von vorn beginnen.</p>
+            <button className="delete-action" onClick={actions.onResetData}>Zurücksetzen</button>
           </section>
         )}
       </div>
-      {/* Shows subscription amounts, so it is hidden while plan prices are hidden (shared/plans.ts). */}
-      {SHOW_PLAN_PRICES && (
-      <section className="panel lore-billing-panel">
-        <div className="lore-billing-head">
-          <div><h3>Unsere Rechnungen an Ihr Unternehmen</h3><p>Software- und Managed-Service-Rechnungen zentral einsehen und herunterladen.</p></div>
-          <b>{platformInvoices.length} Rechnungen</b>
-        </div>
-        <div className="lore-billing-table">
-          <div className="lore-billing-row head"><span>Rechnungsnummer</span><span>Leistung</span><span>Zeitraum</span><span>Betrag</span><span>Status</span><span /></div>
-          {platformInvoices.map((invoice) => (
-            <div className="lore-billing-row" key={invoice.id}>
-              <span><strong>{invoice.id}</strong><small>{invoice.date}</small></span>
-              <span>{invoice.service}</span><span>{invoice.period}</span><span><strong>{invoice.amount}</strong></span><span><b>{invoice.state}</b></span>
-              <button onClick={() => showMessage(`${invoice.id}.pdf`, { title: "Demo-Download", tone: "info" })}><Download size={15} /> PDF</button>
+      <details className="panel card page-section">
+        <summary><h2>Wer darf was ändern?</h2></summary>
+        <div className="rights-columns">
+          {RESPONSIBILITIES.map(([title, items]) => (
+            <div key={title}>
+              <strong>{title}</strong>
+              <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
             </div>
           ))}
         </div>
-      </section>
+      </details>
+      {/* Shows subscription amounts, so it is hidden while plan prices are hidden (shared/plans.ts). */}
+      {SHOW_PLAN_PRICES && platformInvoices.length > 0 && (
+        <section className="panel card page-section">
+          <h2>Rechnungen von LORE</h2>
+          <ul className="status-list">
+            {platformInvoices.map((invoice) => (
+              <li key={invoice.id}>
+                <span><strong>{invoice.id}</strong><small>{invoice.service}, {invoice.period}, {invoice.date}</small></span>
+                <strong>{invoice.amount}</strong>
+                <b className="badge good">{invoice.state}</b>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

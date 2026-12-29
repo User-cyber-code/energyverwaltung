@@ -52,7 +52,10 @@ export function DashboardView({
   places,
   title,
   figures,
+  tasks,
 }: {
+  /** What waits for the person, each with the page where it is done. */
+  tasks: { text: string; action: string; view: View }[];
   /** Greeting for customers, the customer's name for LORE staff. */
   title: string;
   /** Calculated by the server (server/portfolio/PortfolioFigures.ts). */
@@ -98,6 +101,12 @@ export function DashboardView({
         onOpenSites={openSites}
       />
       <div className="sheet">
+        {tasks.map((task) => (
+          <button key={task.view} className="task-card" onClick={() => go(task.view)}>
+            <span>{task.text}</span>
+            <strong>{task.action}</strong>
+          </button>
+        ))}
         <div className="stats">
           <Stat
             onClick={() => go("Verträge")}

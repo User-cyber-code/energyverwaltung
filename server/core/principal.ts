@@ -33,6 +33,7 @@ export function capabilities(principal: Principal): Capabilities {
 /** The session information that is safe to send to the browser. */
 export function toSessionDTO(principal: Principal): SessionDTO {
   return {
+    userId: principal.userId,
     accessMode: principal.accessMode,
     customerRole: principal.customerRole,
     displayName: principal.displayName,

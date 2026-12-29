@@ -3,9 +3,9 @@
  * step, on an empty platform:
  *
  *   1. LORE signs in before any customer exists → empty customer overview.
- *   2. LORE invites a customer on the plan "bis 40 Zählpunkte" (1 user).
+ *   2. LORE invites a customer on the plan "bis 40 Zählpunkte".
  *   3. The admin opens the e-mail link, chooses a password → own dashboard.
- *   4. A second account is refused: every customer has one user.
+ *   4. The admin cannot create more accounts than the plan allows.
  *   5. LORE sees the customer with its usage and can open its area.
  *   6. Only LORE can look at the portal in the customer view.
  */
@@ -16,7 +16,8 @@ import { signSession } from "@/server/auth/sessionToken";
 import { actorLabel, capabilities } from "@/server/core/principal";
 import { tenants, users } from "@/server/db/schema";
 import { DEFAULT_EMPLOYEE_RIGHTS } from "@/shared/domain";
-import { createTestApp, expectError, TEST_CONFIG, type TestApp } from "./helpers";
+import { USERS_PER_CUSTOMER } from "@/shared/plans";
+import { allowUsers, createTestApp, expectError, TEST_CONFIG, type TestApp } from "./helpers";
 
 const LORE = { email: "inhaberin@lore-energy.example", password: "Lore-Start-2026!" };
 const CUSTOMER = {
@@ -82,7 +83,7 @@ describe("SaaS onboarding from an empty platform", () => {
     const snapshot = await app.services.portal.snapshot(principal);
     expect(snapshot.session).toMatchObject({ accessMode: "admin", displayName: "Lena Vogel" });
     expect(snapshot.company.name).toBe(CUSTOMER.company);
-    expect(snapshot.plan).toMatchObject({ maxMeters: 40, maxUsers: 1 });
+    expect(snapshot.plan).toMatchObject({ maxMeters: 40, maxUsers: USERS_PER_CUSTOMER });
     expect(snapshot.usersInUse).toBe(1);
     expect(snapshot.dashboard).toMatchObject({ monthlyCost: "0 €", deadlines: [] });
     expect(snapshot.customers).toEqual([]); // customers never see other customers
@@ -92,7 +93,8 @@ describe("SaaS onboarding from an empty platform", () => {
     expect((await login(CUSTOMER.email, ADMIN_PASSWORD)).tenantId).toBe(principal.tenantId);
   });
 
-  it("4. refuses a second account", async () => {
+  it("4. refuses an account beyond the plan", async () => {
+    await allowUsers(app, 1);
     const error = await expectError(
       app.services.employees.save(await login(CUSTOMER.email, ADMIN_PASSWORD), {
         firstName: "Zu",
@@ -104,7 +106,8 @@ describe("SaaS onboarding from an empty platform", () => {
       }),
     );
     expect(error.status).toBe(409);
-    expect(error.message).toContain("genau einen Benutzerzugang");
+    expect(error.message).toContain("maximal 1 Benutzerzugänge");
+    await allowUsers(app, USERS_PER_CUSTOMER);
   });
 
   it("5. shows LORE the customer with its usage and opens its area", async () => {
@@ -114,7 +117,7 @@ describe("SaaS onboarding from an empty platform", () => {
       name: CUSTOMER.company,
       planName: "Managed Service · 40 Zählpunkte",
       users: 1,
-      maxUsers: 1,
+      maxUsers: USERS_PER_CUSTOMER,
       meters: 0,
       maxMeters: 40,
       admin: { name: "Lena Vogel", status: "Aktiv" },

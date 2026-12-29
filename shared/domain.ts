@@ -53,11 +53,22 @@ export const LETTER_TYPES = [
 ] as const;
 export type LetterType = (typeof LETTER_TYPES)[number];
 
+/** Whether a contract has been cancelled ("Kündigungsstatus"). */
+export const CANCELLATION_STATES = ["Nicht gekündigt", "Kündigung eingereicht", "Gekündigt"] as const;
+export type CancellationState = (typeof CANCELLATION_STATES)[number];
+
+/** Kinds of use of a building; the analysis compares only sites with the same use. */
+export const SITE_USAGES = ["Wohnen", "Filiale", "Büro", "Gewerbe", "Gastronomie", "Lager", "Sonstiges"] as const;
+
 /** Demo scenarios offered by the AI invoice dialog when no real AI key is configured. */
 export const INVOICE_SCENARIOS = ["existing", "new"] as const;
 export type InvoiceScenario = (typeof INVOICE_SCENARIOS)[number];
 
 // ── Employee rights ─────────────────────────────────────────────────────────
+
+/** Roles an employee account can start with; "Individuell" = rights chosen one by one. */
+export const EMPLOYEE_ROLES = ["Geschäftsführung", "Buchhaltung", "Hausmeister", "Standortleitung", "Individuell"] as const;
+export type EmployeeRole = (typeof EMPLOYEE_ROLES)[number];
 
 /** Fine-grained rights a customer admin grants to an employee account. */
 export type EmployeeRights = {
@@ -68,7 +79,26 @@ export type EmployeeRights = {
   invoicesUpload: boolean;
   aiUse: boolean;
   settingsView: boolean;
+  /** Preset the rights came from; only a label, the flags decide. */
+  role: EmployeeRole;
+  /** Sites the employee may see; null = all sites of the company. */
+  locationIds: number[] | null;
+  /** May photograph meters (portal and WhatsApp). */
+  meterPhotos: boolean;
+  /** May file change requests with LORE ("Bearbeiten: Beschränkt"). */
+  requests: boolean;
 };
+
+/** Accounts created before the roles existed lack the newer keys: they follow from the older rights. */
+export function completeRights(stored: Partial<EmployeeRights>): EmployeeRights {
+  const rights = { ...DEFAULT_EMPLOYEE_RIGHTS, ...stored };
+  return {
+    ...rights,
+    role: stored.role ?? "Individuell",
+    meterPhotos: stored.meterPhotos ?? rights.invoicesUpload,
+    requests: stored.requests ?? rights.contractsEdit,
+  };
+}
 
 export const DEFAULT_EMPLOYEE_RIGHTS: EmployeeRights = {
   dashboard: true,
@@ -78,12 +108,26 @@ export const DEFAULT_EMPLOYEE_RIGHTS: EmployeeRights = {
   invoicesUpload: true,
   aiUse: true,
   settingsView: false,
+  role: "Individuell",
+  locationIds: null,
+  meterPhotos: true,
+  requests: false,
+};
+
+/** What each role may do at first; the admin can still change every single right. */
+export const ROLE_RIGHTS: Record<Exclude<EmployeeRole, "Individuell">, Omit<EmployeeRights, "role" | "locationIds">> = {
+  Geschäftsführung: { dashboard: true, contractsView: true, contractsEdit: true, invoicesView: true, invoicesUpload: true, aiUse: true, settingsView: true, meterPhotos: true, requests: true },
+  Buchhaltung: { dashboard: true, contractsView: true, contractsEdit: false, invoicesView: true, invoicesUpload: true, aiUse: true, settingsView: false, meterPhotos: false, requests: false },
+  Hausmeister: { dashboard: false, contractsView: true, contractsEdit: false, invoicesView: false, invoicesUpload: false, aiUse: false, settingsView: false, meterPhotos: true, requests: false },
+  Standortleitung: { dashboard: true, contractsView: true, contractsEdit: false, invoicesView: false, invoicesUpload: false, aiUse: false, settingsView: false, meterPhotos: true, requests: true },
 };
 
 // ── Data transfer objects (what the API returns) ────────────────────────────
 
 /** The signed-in user as seen by the UI. Never contains secrets. */
 export type SessionDTO = {
+  /** Own account, e.g. to find oneself in the list of admins. */
+  userId: number;
   accessMode: AccessMode;
   customerRole: CustomerRole;
   displayName: string;
@@ -94,7 +138,12 @@ export type SessionDTO = {
   canSwitchView: boolean;
 };
 
-export type CompanyProfileDTO = { name: string; logo: string };
+export type CompanyProfileDTO = {
+  name: string;
+  logo: string;
+  /** Where the one-click bill mail goes ("buchhaltung@…"). Empty = not set yet. */
+  billEmail: string;
+};
 
 /** Figures of a location, calculated from its contracts (never entered by hand). */
 export type LocationFigures = {
@@ -120,6 +169,10 @@ export type LocationFieldsDTO = {
   contact: string;
   phone: string;
   email: string;
+  /** Floor area in m²; null = not entered yet. */
+  areaM2: number | null;
+  /** One of SITE_USAGES, or empty. */
+  usage: string;
 };
 
 export type LocationDTO = LocationFieldsDTO & LocationFigures;
@@ -142,6 +195,10 @@ export type ContractDTO = {
   end: string;
   cancellation: string;
   status: string;
+  cancellationState: CancellationState;
+  /** Grid operator who receives the meter readings, and its address. */
+  gridOperator: string;
+  gridEmail: string;
 };
 
 export type InvoiceDTO = {
@@ -230,6 +287,17 @@ export type EmployeeDTO = {
   rights: EmployeeRights;
 };
 
+/** An admin account of the company: the owner and up to MAX_EXTRA_ADMINS further ones. */
+export type AdminAccountDTO = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  active: boolean;
+  /** The first admin account of the company; cannot be changed or switched off here. */
+  isOwner: boolean;
+};
+
 /** An invoice LORE issued to the customer (the SaaS subscription bill). */
 export type PlatformInvoiceDTO = {
   id: string;
@@ -305,6 +373,145 @@ export type ContactDTO = { name: string; role: string; phone: string; email: str
 /** A document stored with a contract. `note` tells what a supplier letter changed; empty for other documents. */
 export type ContractFileDTO = { id: number; contractId: number; fileName: string; note: string };
 
+// ── WhatsApp inbox ──────────────────────────────────────────────────────────
+
+/** Who sends photos to the customer's WhatsApp number. */
+export const WHATSAPP_ROLES = ["Hausmeister", "Standortleitung", "Buchhaltung", "Geschäftsführung", "Mitarbeiter"] as const;
+export type WhatsAppRole = (typeof WHATSAPP_ROLES)[number];
+
+/**
+ * zugeordnet – booked with a meter ("Sicher zugeordnet")
+ * rueckfrage – waits until somebody confirms the uncertain data
+ * unbekannt  – sender is not released; nothing was read or stored
+ * erledigt   – nothing to book (plain text) or closed by a person
+ */
+export type WhatsAppStatus = "zugeordnet" | "rueckfrage" | "unbekannt" | "erledigt";
+
+/** What the AI read from the file; kept so that a confirmation needs no second AI call. */
+export type WhatsAppRecognised = ExtractedMeterPhoto;
+
+export type WhatsAppContactDTO = {
+  id: number;
+  name: string;
+  role: WhatsAppRole;
+  phone: string;
+  /** Sites the person is responsible for; null = all. */
+  locationIds: number[] | null;
+  active: boolean;
+};
+
+export type WhatsAppMessageDTO = {
+  id: number;
+  sender: string;
+  text: string;
+  status: WhatsAppStatus;
+  question: string;
+  reply: string;
+  recognised: WhatsAppRecognised | null;
+  contractId: number | null;
+  readingId: number | null;
+  /** Download link of the photo or PDF, null if none. */
+  fileUrl: string | null;
+  fileName: string;
+  /** "29.12.2026, 09:14" */
+  receivedAt: string;
+};
+
+export type WhatsAppDTO = {
+  /** The customer's own number; empty until LORE has assigned one. */
+  number: string;
+  /** Meta's id of the number, LORE only. */
+  phoneId: string;
+  /** The server has the access data for WhatsApp (or runs as demo). */
+  ready: boolean;
+  contacts: WhatsAppContactDTO[];
+  messages: WhatsAppMessageDTO[];
+};
+
+// ── One-click mails and powers of attorney ──────────────────────────────────
+
+/** "zaehlerstand" = reading to the grid operator, "rechnung" = bill to the bookkeeping. */
+export type DispatchKind = "zaehlerstand" | "rechnung";
+export type DispatchStatus = "gesendet" | "bestaetigt";
+
+export type DispatchDTO = {
+  id: number;
+  kind: DispatchKind;
+  contractId: number | null;
+  invoiceId: number | null;
+  readingId: number | null;
+  recipient: string;
+  subject: string;
+  status: DispatchStatus;
+  /** "29.12.2026" */
+  sentOn: string;
+  remindedOn: string | null;
+  /** No confirmation for DISPATCH_REMINDER_DAYS days: a reminder is due. */
+  overdue: boolean;
+};
+
+/** Days without an answer after which the portal suggests a reminder. */
+export const DISPATCH_REMINDER_DAYS = 14;
+
+export type PowerOfAttorneyDTO = {
+  id: number;
+  locationId: number;
+  signerName: string;
+  signerRole: string;
+  signedOn: string;
+  revokedOn: string | null;
+  fileUrl: string | null;
+};
+
+// ── LORE Intelligence ───────────────────────────────────────────────────────
+
+/** One site in the comparison of similar sites. */
+export type BenchmarkSiteDTO = {
+  locationId: number;
+  name: string;
+  /** Yearly energy cost per m², from the instalments of the running contracts. */
+  euroPerM2: number;
+  /** Yearly consumption per m²; null when no contract states a consumption. */
+  kwhPerM2: number | null;
+  /** Clearly above the similar sites. */
+  isOutlier: boolean;
+};
+
+/** Sites with the same use, compared with each other. */
+export type BenchmarkGroupDTO = { usage: string; sites: BenchmarkSiteDTO[] };
+
+export type HintTopic = "Vergleich" | "Grundlast" | "Abschlag" | "Tarif" | "Zuordnung" | "PV und Speicher";
+
+/** Something worth checking; never a promise of savings. */
+export type HintDTO = {
+  /** Stable key for the list. */
+  id: string;
+  topic: HintTopic;
+  title: string;
+  text: string;
+  contractId: number | null;
+  locationId: number | null;
+};
+
+/** Contracts that can be tendered together. */
+export type PurchaseBundleDTO = {
+  type: string;
+  contractIds: number[];
+  yearlyKwh: number;
+  /** Average working price weighted by consumption, e.g. "31,2 ct/kWh"; empty if unknown. */
+  averagePrice: string;
+  /** Closest deadline of the bundle, e.g. "31.03.2027". */
+  nextDeadline: string;
+};
+
+export type IntelligenceDTO = {
+  benchmark: BenchmarkGroupDTO[];
+  /** Sites that cannot be compared yet because area or use is missing. */
+  incompleteLocationIds: number[];
+  hints: HintDTO[];
+  purchase: PurchaseBundleDTO[];
+};
+
 export type PortalSnapshot = {
   session: SessionDTO;
   /** LORE staff only: all customers (empty for customer accounts). */
@@ -325,6 +532,13 @@ export type PortalSnapshot = {
   audit: AuditEntryDTO[];
   entities: LegalEntityDTO[];
   employees: EmployeeDTO[];
+  /** Admin accounts, the owner first (only for admins and LORE). */
+  admins: AdminAccountDTO[];
+  whatsapp: WhatsAppDTO;
+  /** One-click mails sent so far, newest first. */
+  dispatches: DispatchDTO[];
+  powersOfAttorney: PowerOfAttorneyDTO[];
+  intelligence: IntelligenceDTO;
   platformInvoices: PlatformInvoiceDTO[];
   /** All meter readings of the company, oldest first. */
   readings: MeterReadingDTO[];

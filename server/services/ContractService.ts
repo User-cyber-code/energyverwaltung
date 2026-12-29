@@ -11,6 +11,7 @@ import type { UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ConflictError, ensureAllowed, NotFoundError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
+import { ensureSiteVisible } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
 import { contracts, locations, storedFiles } from "@/server/db/schema";
 import { CONTRACT_DOCUMENT_KINDS } from "@/server/storage/storeFile";
@@ -46,6 +47,7 @@ export class ContractService {
     await this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       await ContractService.requireOwned(db, principal, id);
+      await ensureSiteVisible(db, principal, input.site, "Standort nicht gefunden.");
       await ContractService.assertMeterFree(db, principal.tenantId, input.meter, id);
       await db.update(contracts).set(input).where(eq(contracts.id, id));
       await AuditLog.record(db, principal, "Vertrag geändert", input.number);
@@ -72,8 +74,9 @@ export class ContractService {
       const [file] = await db
         .delete(storedFiles)
         .where(and(eq(storedFiles.id, fileId), eq(storedFiles.tenantId, principal.tenantId), inArray(storedFiles.kind, CONTRACT_DOCUMENT_KINDS)))
-        .returning({ fileName: storedFiles.fileName });
+        .returning({ fileName: storedFiles.fileName, contractId: storedFiles.contractId });
       if (!file) throw new NotFoundError("Datei nicht gefunden.");
+      if (file.contractId) await ContractService.requireOwned(db, principal, file.contractId); // undone when the site is not visible
       await AuditLog.record(db, principal, "Dokument gelöscht", file.fileName);
     });
   }
@@ -91,6 +94,7 @@ export class ContractService {
     return this.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
       const at = await ContractService.supplyAddress(db, principal.tenantId, input);
+      await ensureSiteVisible(db, principal, at.site, "Bitte eine Adresse Ihrer Objekte wählen.");
       await ContractService.assertMeterFree(db, principal.tenantId, input.meter);
 
       if (caps.isService || (await PlanLimits.hasMeterCapacity(db, principal.tenantId))) {
@@ -200,13 +204,14 @@ export class ContractService {
     return `${prefix}-${new Date().getFullYear()}-${1500 + value}`;
   }
 
-  /** Loads a contract of the principal's tenant or throws NotFoundError. */
+  /** Loads a contract of the principal's tenant at a site the principal may see, or throws NotFoundError. */
   static async requireOwned(db: Database, principal: Principal, id: number) {
     const [contract] = await db
       .select()
       .from(contracts)
       .where(and(eq(contracts.id, id), eq(contracts.tenantId, principal.tenantId)));
     if (!contract) throw new NotFoundError("Vertrag nicht gefunden.");
+    await ensureSiteVisible(db, principal, contract.site, "Vertrag nicht gefunden.");
     return contract;
   }
 }

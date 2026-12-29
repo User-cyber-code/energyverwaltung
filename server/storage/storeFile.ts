@@ -4,8 +4,11 @@ import type { Database } from "@/server/db/client";
 import { storedFiles } from "@/server/db/schema";
 import { FileCompressor, type CompressedFile, type StoredEncoding } from "./FileCompressor";
 
-/** "evidence" = document attached to a contract or change request, "letter" = supplier letter taken into a contract. */
-export type StoredFileKind = "meter_photo" | "bill" | "evidence" | "letter";
+/**
+ * "evidence" = document attached to a contract or change request, "letter" = supplier letter taken into a contract,
+ * "inbox" = arrived by WhatsApp and waits for an answer, "mandate" = signed power of attorney.
+ */
+export type StoredFileKind = "meter_photo" | "bill" | "evidence" | "letter" | "inbox" | "mandate";
 
 /** The kinds listed as documents of a contract. */
 export const CONTRACT_DOCUMENT_KINDS: StoredFileKind[] = ["evidence", "letter"];

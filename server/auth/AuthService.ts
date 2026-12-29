@@ -12,7 +12,7 @@ import { NO_TENANT, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { tenants, users } from "@/server/db/schema";
 import { DEMO_USERS } from "@/server/db/seed";
-import { CUSTOMER_ROLES, type AccessMode, type CustomerRole } from "@/shared/domain";
+import { completeRights, CUSTOMER_ROLES, type AccessMode, type CustomerRole } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { AttemptLimiter } from "./AttemptLimiter";
 import { passwordFingerprint, verifyPassword } from "./password";
@@ -160,7 +160,7 @@ export class AuthService {
       accessMode,
       customerRole,
       displayName: `${user.firstName} ${user.lastName}`,
-      employeeRights: user.accountType === "employee" ? user.rights ?? null : null,
+      employeeRights: user.accountType === "employee" ? completeRights(user.rights ?? {}) : null,
       demoMode: this.config.demoMode,
       loreStaff,
     };

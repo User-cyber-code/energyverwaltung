@@ -20,6 +20,9 @@ function contract(overrides: Partial<ContractDTO>): ContractDTO {
   return {
     id: 1,
     number: "LF-1",
+    cancellationState: "Nicht gekündigt",
+    gridOperator: "",
+    gridEmail: "",
     site: "Objekt A",
     address: "",
     type: "Strom",

@@ -11,6 +11,7 @@ import type {
   InvoiceScenario,
 } from "@/shared/domain";
 import type { DocumentAnalyzer, InvoiceAnalysisRequest, LetterAnalysisRequest, UploadedDocument } from "./DocumentAnalyzer";
+import { readSampleMeterPhoto } from "./sampleMeterPhoto";
 
 const INVOICE_FIXTURES: Record<InvoiceScenario, ExtractedInvoice> = {
   existing: {
@@ -124,6 +125,8 @@ export class DemoDocumentAnalyzer implements DocumentAnalyzer {
    * "analog"/"ferraris" return the analog sample, everything else the digital one.
    */
   async analyzeMeterPhoto(photo: UploadedDocument): Promise<ExtractedMeterPhoto> {
+    const drawn = readSampleMeterPhoto(photo.name);
+    if (drawn) return { ...SAMPLE_METER_PHOTOS.digital, meterNumbers: [drawn.meter], reading: drawn.reading };
     const sample = /analog|ferraris/i.test(photo.name) ? SAMPLE_METER_PHOTOS.analog : SAMPLE_METER_PHOTOS.digital;
     return { ...sample, meterNumbers: [...sample.meterNumbers] };
   }

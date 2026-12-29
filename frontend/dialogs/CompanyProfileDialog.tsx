@@ -23,6 +23,7 @@ export function CompanyProfileDialog({
 }) {
   const [name, setName] = useState(profile.name);
   const [logo, setLogo] = useState(profile.logo);
+  const [billEmail, setBillEmail] = useState(profile.billEmail);
 
   /** Validates the chosen image and converts it to a data URL for preview and upload. */
   const readLogo = (file?: File) => {
@@ -46,7 +47,7 @@ export function CompanyProfileDialog({
       showMessage("Bitte einen Unternehmensnamen eintragen.");
       return;
     }
-    onSave({ name: name.trim(), logo });
+    onSave({ name: name.trim(), logo, billEmail: billEmail.trim() });
   };
 
   return (
@@ -60,12 +61,17 @@ export function CompanyProfileDialog({
           <div className="company-logo-preview">
             {logo ? <Image src={logo} alt="Vorschau des Unternehmenslogos" width={62} height={62} unoptimized /> : <Building2 />}
           </div>
-          <div><span>Vorschau</span><strong>{name || "Unternehmensname"}</strong><small>Managed Service Portfolio</small></div>
+          <div><span>Vorschau</span><strong>{name || "Unternehmensname"}</strong><small>So erscheint Ihre Marke im Menü.</small></div>
         </div>
         <div className="edit-form company-form">
           <label className="form-wide">
             <span>Unternehmensname</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Muster Immobilien GmbH" />
+          </label>
+          <label className="form-wide">
+            <span>E-Mail der Buchhaltung</span>
+            <input type="email" value={billEmail} onChange={(e) => setBillEmail(e.target.value)} placeholder="buchhaltung@unternehmen.de" />
+            <small>An diese Adresse geht der Rechnungsversand mit einem Klick.</small>
           </label>
           <label className="form-wide logo-upload-field">
             <span>Eigenes Logo</span>

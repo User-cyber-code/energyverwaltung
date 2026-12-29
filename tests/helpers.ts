@@ -7,9 +7,11 @@ import type { DocumentAnalyzer } from "@/server/ai/DocumentAnalyzer";
 import type { AppConfig } from "@/server/config/env";
 import type { Principal } from "@/server/core/principal";
 import { createPgliteDatabase, type Database } from "@/server/db/client";
-import { plans } from "@/server/db/schema";
+import { meterReadings, plans, storedFiles, users } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 import type { Mailer, OutgoingMail } from "@/server/mail/Mailer";
 import { createServices, type Services } from "@/server/services";
+import { OfflineWhatsAppGateway, type WhatsAppGateway } from "@/server/whatsapp/WhatsAppGateway";
 import type { AccessMode, CustomerRole } from "@/shared/domain";
 
 export class CapturingMailer implements Mailer {
@@ -46,6 +48,7 @@ export const TEST_CONFIG: AppConfig = {
   smtp: undefined,
   resendApiKey: undefined,
   mailFrom: "LORE <test@example.test>",
+  whatsapp: { accessToken: undefined, appSecret: undefined, verifyToken: undefined, graphVersion: "v23.0" },
   appDownloads: { playStoreUrl: undefined, appStoreUrl: undefined, androidApkUrl: undefined },
   nativeApp: { androidPackage: "de.loreenergy.lore_energieportal", androidCertSha256: undefined, iosAppId: undefined },
 };
@@ -54,11 +57,16 @@ export const TEST_CONFIG: AppConfig = {
 export async function createTestApp(
   configPatch: Partial<AppConfig> = {},
   analyzer: DocumentAnalyzer = new DemoDocumentAnalyzer(),
+  whatsapp: WhatsAppGateway = new OfflineWhatsAppGateway(),
 ): Promise<TestApp> {
   const config = { ...TEST_CONFIG, ...configPatch };
   const db = await createPgliteDatabase();
+  // The tests create their own readings, files and employees; the demo's examples would only be in the way.
+  await db.delete(meterReadings);
+  await db.delete(storedFiles);
+  await db.delete(users).where(eq(users.accountType, "employee"));
   const mailer = new CapturingMailer();
-  const services = createServices({ db, config, mailer, analyzer });
+  const services = createServices({ db, config, mailer, analyzer, whatsapp });
 
   return {
     db,
@@ -73,7 +81,7 @@ export async function createTestApp(
   };
 }
 
-/** Plans have one user; accounts created before that rule (or by a later plan) need more seats. */
+/** Sets how many accounts the plans allow. */
 export async function allowUsers(app: TestApp, maxUsers: number): Promise<void> {
   await app.db.update(plans).set({ maxUsers });
 }

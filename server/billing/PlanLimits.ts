@@ -70,9 +70,7 @@ export class PlanLimits {
     const plan = await PlanLimits.planOf(db, tenantId);
     const [{ value }] = await db.select({ value: count() }).from(users).where(eq(users.tenantId, tenantId));
     if (value >= plan.maxUsers) {
-      throw new ConflictError(
-        plan.maxUsers === 1 ? "Jeder Kunde hat genau einen Benutzerzugang." : `Ihr Tarif umfasst maximal ${plan.maxUsers} Benutzerzugänge.`,
-      );
+      throw new ConflictError(`Ihr Tarif umfasst maximal ${plan.maxUsers} Benutzerzugänge.`);
     }
   }
 }

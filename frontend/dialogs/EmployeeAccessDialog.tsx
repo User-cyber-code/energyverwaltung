@@ -1,36 +1,45 @@
-/** Customer admin creates/edits the employee account and its rights. */
+/** Admin creates or edits an employee: person, role, sites and, if needed, every single right. */
 import { useState } from "react";
-import { CheckCircle2, Users } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { showMessage } from "../components/Messages";
-import { DEFAULT_EMPLOYEE_RIGHTS, type EmployeeDTO, type EmployeeRights } from "@/shared/domain";
+import { EMPLOYEE_ROLES, ROLE_RIGHTS, type EmployeeDTO, type EmployeeRights, type EmployeeRole, type LocationDTO } from "@/shared/domain";
 import type { EmployeePayload } from "../api/portalApi";
+import { FormDialog, TextField } from "../components/FormDialog";
+import { showMessage } from "../components/Messages";
+import { SiteChoice } from "../components/SiteChoice";
 
-/** "1 freier Benutzerplatz", "3 freie Benutzerplätze" or the hint to upgrade. */
-function freeSeatsLabel(free: number): string {
-  if (free <= 0) return "Alle Benutzerplätze belegt – bitte Tarif erweitern";
-  return free === 1 ? "1 freier Benutzerplatz" : `${free} freie Benutzerplätze`;
-}
+/** The rights that can be switched one by one. */
+type RightKey = Exclude<keyof EmployeeRights, "role" | "locationIds">;
 
-const RIGHT_LABELS: { key: keyof EmployeeRights; label: string; text: string }[] = [
-  { key: "dashboard", label: "Dashboard sehen", text: "Portfolio-Kennzahlen und Fristen" },
-  { key: "contractsView", label: "Verträge sehen", text: "Verträge und Zählpunkte öffnen" },
-  { key: "contractsEdit", label: "Verträge bearbeiten", text: "Verträge hinzufügen, ändern und löschen" },
-  { key: "invoicesView", label: "Rechnungen sehen", text: "Jahresabrechnungen und LORE-Rechnungen" },
-  { key: "invoicesUpload", label: "Dokumente hochladen", text: "Rechnungen und Schreiben einstellen" },
-  { key: "aiUse", label: "KI-Center verwenden", text: "Automatische Erkennung starten" },
-  { key: "settingsView", label: "Einstellungen sehen", text: "Konzernprofil lesen, nicht bearbeiten" },
+const RIGHT_LABELS: { key: RightKey; label: string; text: string }[] = [
+  { key: "dashboard", label: "Übersicht sehen", text: "Kennzahlen und Fristen" },
+  { key: "contractsView", label: "Portfolio sehen", text: "Verträge, Objekte und Zählpunkte" },
+  { key: "contractsEdit", label: "Portfolio bearbeiten", text: "Verträge anlegen, ändern und löschen" },
+  { key: "requests", label: "Änderungen anfragen", text: "Wünsche an LORE schicken, Zählerstände versenden" },
+  { key: "meterPhotos", label: "Zähler fotografieren", text: "Zählerstände erfassen" },
+  { key: "invoicesView", label: "Buchhaltung sehen", text: "Rechnungen und Kosten" },
+  { key: "invoicesUpload", label: "Dokumente hochladen", text: "Rechnungen und Schreiben" },
+  { key: "aiUse", label: "KI-Erkennung nutzen", text: "Rechnungen und Schreiben auslesen lassen" },
+  { key: "settingsView", label: "Einstellungen sehen", text: "Firmendaten und Änderungshistorie" },
 ];
 
-/** Creates (employee = null) or edits one employee account and its rights. */
-export function EmployeeAccessDialog({
-  employee,
-  userUsage,
-  onClose,
-  onSave,
-}: {
+const ROLE_HINTS: Record<EmployeeRole, string> = {
+  Geschäftsführung: "Sieht und bearbeitet alles.",
+  Buchhaltung: "Sieht Portfolio und Buchhaltung, ändert keine Verträge.",
+  Hausmeister: "Sieht nur zugewiesene Objekte und fotografiert Zähler.",
+  Standortleitung: "Sieht das eigene Objekt und kann Änderungen anfragen.",
+  Individuell: "Jedes Recht einzeln festgelegt.",
+};
+
+/** Roles that usually look after single sites. */
+const SITE_ROLES: readonly EmployeeRole[] = ["Hausmeister", "Standortleitung"];
+
+/** An employee starts as bookkeeper; the role is one click away. */
+const NEW_RIGHTS: EmployeeRights = { ...ROLE_RIGHTS.Buchhaltung, role: "Buchhaltung", locationIds: null };
+
+export function EmployeeAccessDialog({ employee, locations, userUsage, onClose, onSave }: {
+  /** null = new account. */
   employee: EmployeeDTO | null;
-  /** Accounts in use and the plan limit – shown so the admin knows how many seats are left. */
+  locations: LocationDTO[];
+  /** Accounts in use and the limit of the plan. */
   userUsage: { used: number; max: number };
   onClose: () => void;
   onSave: (employee: EmployeePayload) => void;
@@ -42,38 +51,62 @@ export function EmployeeAccessDialog({
     email: employee?.email ?? "",
     password: "",
     active: employee?.active ?? true,
-    rights: employee?.rights ?? DEFAULT_EMPLOYEE_RIGHTS,
+    rights: employee?.rights ?? NEW_RIGHTS,
   });
-  const update = <K extends keyof EmployeePayload>(key: K, value: EmployeePayload[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  const { rights } = draft;
+  const update = (values: Partial<EmployeePayload>) => setDraft((current) => ({ ...current, ...values }));
+  const updateRights = (values: Partial<EmployeeRights>) => update({ rights: { ...rights, ...values } });
 
-  /**
-   * Same rules as before. An empty password means: when editing, keep the
-   * stored one; for a new employee, send an invitation e-mail instead.
-   */
+  /** Takes over the rights of a role; "Individuell" keeps the current ones. */
+  const chooseRole = (role: EmployeeRole) => {
+    if (role === "Individuell") return updateRights({ role });
+    updateRights({ ...ROLE_RIGHTS[role], role, locationIds: SITE_ROLES.includes(role) ? rights.locationIds ?? [] : null });
+  };
+
+  /** An empty password keeps the stored one, or sends an invitation to a new employee. */
   const save = () => {
     const passwordOk = !draft.password || draft.password.length >= 8;
     if (!draft.firstName.trim() || !draft.lastName.trim() || !draft.email.includes("@") || !passwordOk) {
-      showMessage("Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens 8 Zeichen eintragen.");
-      return;
+      return showMessage("Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens 8 Zeichen eintragen.");
     }
+    if (rights.locationIds?.length === 0) return showMessage("Bitte mindestens ein Objekt zuweisen oder „Alle Objekte“ wählen.");
     onSave(draft);
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="employee-dialog">
-        <DialogHeader><DialogTitle>{employee ? "Mitarbeiter und Rechte verwalten" : "Mitarbeiterzugang anlegen"}</DialogTitle><DialogDescription>{userUsage.used} von {userUsage.max} Benutzern angelegt. Login-Daten erfassen und genau festlegen, welche Bereiche sichtbar oder bearbeitbar sind.</DialogDescription></DialogHeader>
-        <div className="employee-status"><Users /><span><strong>{employee ? "Zugang vorhanden" : freeSeatsLabel(userUsage.max - userUsage.used)}</strong><small>Der Kunden-Admin kann diesen Zugang jederzeit deaktivieren oder Rechte ändern.</small></span><label><input type="checkbox" checked={draft.active} onChange={(event) => update("active", event.target.checked)} /> Aktiv</label></div>
-        <div className="edit-form employee-form">
-          <label><span>Vorname *</span><input value={draft.firstName} onChange={(event) => update("firstName", event.target.value)} /></label>
-          <label><span>Nachname *</span><input value={draft.lastName} onChange={(event) => update("lastName", event.target.value)} /></label>
-          <label><span>E-Mail-Adresse *</span><input type="email" value={draft.email} onChange={(event) => update("email", event.target.value)} placeholder="mitarbeiter@unternehmen.de" /></label>
-          <label><span>Passwort vergeben</span><input type="password" value={draft.password} onChange={(event) => update("password", event.target.value)} placeholder={employee ? "Leer lassen = unverändert" : "Leer lassen = Einladung per E-Mail"} /></label>
-        </div>
-        <div className="rights-editor"><div><strong>Was darf der Mitarbeiter sehen und bearbeiten?</strong></div>{RIGHT_LABELS.map((right) => <label key={right.key}><input type="checkbox" checked={draft.rights[right.key]} onChange={(event) => update("rights", { ...draft.rights, [right.key]: event.target.checked })} /><span><strong>{right.label}</strong><small>{right.text}</small></span></label>)}</div>
-        <div className="editor-footer"><span>Passwörter werden ausschließlich verschlüsselt (gehasht) gespeichert.</span><div><button className="cancel-action" onClick={onClose}>Abbrechen</button><button className="primary" onClick={save}><CheckCircle2 size={16} /> Zugang speichern</button></div></div>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      title={employee ? `${employee.firstName} ${employee.lastName}` : "Mitarbeiter hinzufügen"}
+      text={employee ? "Zugang und Rechte ändern." : `${userUsage.used} von ${userUsage.max} Zugängen belegt. Ohne Passwort erhält die Person eine Einladung per E-Mail.`}
+      submitLabel="Speichern"
+      onSubmit={save}
+      onClose={onClose}
+      extra={<label className="switch-line"><input type="checkbox" className="switch" checked={draft.active} onChange={(event) => update({ active: event.target.checked })} /> Zugang aktiv</label>}
+    >
+      <div className="edit-form">
+        <TextField label="Vorname" value={draft.firstName} onChange={(firstName) => update({ firstName })} />
+        <TextField label="Nachname" value={draft.lastName} onChange={(lastName) => update({ lastName })} />
+        <TextField label="E-Mail-Adresse" type="email" value={draft.email} onChange={(email) => update({ email })} />
+        <TextField label="Passwort" type="password" autoComplete="new-password" value={draft.password} onChange={(password) => update({ password })} placeholder={employee ? "Leer = unverändert" : "Leer = Einladung per E-Mail"} />
+      </div>
+      <fieldset className="role-choice">
+        <legend>Rolle</legend>
+        {EMPLOYEE_ROLES.map((role) => (
+          <label key={role} className={rights.role === role ? "chosen" : ""}>
+            <input type="radio" name="role" checked={rights.role === role} onChange={() => chooseRole(role)} />
+            <span><strong>{role}</strong><small>{ROLE_HINTS[role]}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      <SiteChoice locations={locations} value={rights.locationIds} onChange={(locationIds) => updateRights({ locationIds })} />
+      <details className="rights-details" open={rights.role === "Individuell"}>
+        <summary>Rechte einzeln festlegen</summary>
+        {RIGHT_LABELS.map(({ key, label, text }) => (
+          <label key={key} className="switch-line">
+            <span><strong>{label}</strong><small>{text}</small></span>
+            <input type="checkbox" className="switch" checked={rights[key]} onChange={(event) => updateRights({ [key]: event.target.checked, role: "Individuell" })} />
+          </label>
+        ))}
+      </details>
+    </FormDialog>
   );
 }

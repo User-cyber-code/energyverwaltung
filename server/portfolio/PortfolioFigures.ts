@@ -21,7 +21,7 @@ import type { ConsumptionPointDTO, ContractDTO, DashboardDTO, DeadlineDTO, Locat
 import { parseGermanNumber } from "@/shared/numbers";
 
 /** A calendar date without time (month 1–12), so day differences are exact. */
-type CalendarDate = { year: number; month: number; day: number };
+export type CalendarDate = { year: number; month: number; day: number };
 
 /**
  * Typical share (in %) of the annual consumption per calendar month, January
@@ -95,7 +95,7 @@ function runsBetween(contract: ContractDTO, from: CalendarDate, to: CalendarDate
 }
 
 /** True when the contract runs today. */
-function isRunning(contract: ContractDTO, today: CalendarDate): boolean {
+export function isRunning(contract: ContractDTO, today: CalendarDate): boolean {
   return runsBetween(contract, today, today);
 }
 
@@ -113,7 +113,7 @@ function monthlyKwh(contract: ContractDTO, year: number, month: number): number 
  * date while it is still ahead, otherwise the contract end. Null when both
  * have passed or are unknown.
  */
-function nextDeadline(contract: ContractDTO, today: CalendarDate): DeadlineDTO | null {
+export function nextDeadline(contract: ContractDTO, today: CalendarDate): DeadlineDTO | null {
   const candidates = [
     { title: "Kündigungsfrist" as const, text: contract.cancellation },
     { title: "Vertragsende" as const, text: contract.end },
