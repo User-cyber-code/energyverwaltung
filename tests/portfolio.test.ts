@@ -132,7 +132,7 @@ describe("location figures", () => {
       contract({ id: 2, site: "Wohnpark", cost: "1.728 €", cancellation: "30.06.2027" }),
       contract({ id: 3, site: "Anderes Objekt", cost: "999 €" }),
     ];
-    expect(locationFigures("Wohnpark", contracts, TODAY)).toEqual({
+    expect(locationFigures(contracts.filter((contract) => contract.site === "Wohnpark"), TODAY)).toEqual({
       meters: 2,
       contracts: 2,
       cost: "3.440 €",
@@ -142,6 +142,6 @@ describe("location figures", () => {
   });
 
   it("shows a dash for a location without contracts", () => {
-    expect(locationFigures("Leer", [], TODAY)).toEqual({ meters: 0, contracts: 0, cost: "0 €", deadline: "–", risk: false });
+    expect(locationFigures([], TODAY)).toEqual({ meters: 0, contracts: 0, cost: "0 €", deadline: "–", risk: false });
   });
 });

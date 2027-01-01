@@ -43,6 +43,7 @@ export function toScreen(point: MapPoint, view: MapView): [x: number, y: number]
 }
 
 export type Box = { left: number; right: number; top: number; bottom: number };
+/** True when two boxes on the screen cover each other. */
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 export type LightOnScreen = { x: number; y: number; radius: number; label: string };

@@ -20,6 +20,7 @@ export type View =
 type Page = { view: View; label: string; isVisible: (caps: Capabilities) => boolean };
 export type Area = { label: string; icon: LucideIcon; pages: Page[] };
 
+/** Visible for everybody who may see contracts and sites. */
 const portfolio = (caps: Capabilities) => caps.seesPortfolio;
 
 const AREAS: Area[] = [

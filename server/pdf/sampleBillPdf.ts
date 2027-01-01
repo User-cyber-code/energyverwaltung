@@ -1,6 +1,7 @@
 /** Draws the sample bill of the demo, clearly marked as such, so sending a bill can be tried without a real one. */
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
+/** Returns the sample bill as PDF. */
 export async function drawSampleBill(bill: { title: string; site: string; meter: string; consumption: string; amount: string; date: string }): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const [regular, bold] = [await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold)];

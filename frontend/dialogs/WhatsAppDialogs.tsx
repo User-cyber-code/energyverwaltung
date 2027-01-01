@@ -36,6 +36,7 @@ export function WhatsAppContactDialog({ contact, locations, onClose, onSave, onR
   onRemove: (contact: WhatsAppContactDTO) => void;
 }) {
   const [draft, setDraft] = useState<WhatsAppContactPayload>({ id: contact?.id, name: contact?.name ?? "", role: contact?.role ?? "Hausmeister", phone: contact?.phone ?? "", locationIds: contact ? contact.locationIds : null, active: contact?.active ?? true });
+  /** Changes single fields of the contact. */
   const update = (values: Partial<WhatsAppContactPayload>) => setDraft((current) => ({ ...current, ...values }));
   return (
     <FormDialog

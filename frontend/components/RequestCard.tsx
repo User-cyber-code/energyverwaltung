@@ -36,6 +36,7 @@ export type RequestActions = {
   onWithdraw: (request: ChangeRequestDTO) => void;
 };
 
+/** One request with its status, its proof and the buttons allowed for the viewer. */
 export function RequestCard({
   request,
   isService,

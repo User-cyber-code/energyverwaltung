@@ -4,30 +4,19 @@
  * Sign-in page for real (non-demo) accounts: customer users, customer admins,
  * employees and LORE staff.
  */
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { portalApi } from "@/frontend/api/portalApi";
 import { AuthLayout, FormError, PasswordField } from "./AuthLayout";
+import { openPortal, useSubmit } from "./useSubmit";
 
 /** Renders the e-mail/password form. */
 export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  /** Sends the credentials; on success the session cookie is set and we open the portal. */
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await portalApi.login(email, password);
-      window.location.assign("/");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Anmeldung fehlgeschlagen.");
-      setBusy(false);
-    }
-  };
+  const { busy, error, submit } = useSubmit(async () => {
+    await portalApi.login(email, password);
+    return openPortal();
+  }, "Anmeldung fehlgeschlagen.");
 
   return (
     <AuthLayout>

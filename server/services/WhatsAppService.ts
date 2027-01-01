@@ -158,7 +158,7 @@ export class WhatsAppService {
 
   /** Books a meter photo when nothing speaks against it. */
   private async bookMeterPhoto(principal: Principal, photo: UploadedDocument): Promise<Outcome> {
-    const recognised = await this.readings.readPhoto(photo);
+    const recognised = await this.readings.readPhoto(principal, photo);
     const doubt = await this.readings.doubtAbout(principal, recognised);
     if (doubt) {
       return { status: "rueckfrage", reply: ASK_IN_PORTAL, question: doubt.question, recognised, contractId: doubt.contract?.id, keepFile: true };
@@ -358,6 +358,7 @@ export class WhatsAppService {
 
   // ── Helpers ───────────────────────────────────────────────────────────
 
+  /** Loads a contact of the caller's company or answers "not found". */
   private async requireContact(principal: Principal, id: number): Promise<ContactRow> {
     const [contact] = await this.db
       .select()
@@ -379,6 +380,7 @@ export class WhatsAppService {
     return message;
   }
 
+  /** Loads a message that still waits for an answer. */
   private async requireWaiting(principal: Principal, id: number): Promise<MessageRow> {
     const message = await this.requireOwned(principal, id);
     if (message.status !== "rueckfrage") throw new ConflictError("Diese Nachricht ist bereits erledigt.");

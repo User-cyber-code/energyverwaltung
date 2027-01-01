@@ -12,6 +12,7 @@ import { UnavailableDocumentAnalyzer } from "./UnavailableDocumentAnalyzer";
  * values, real operation refuses.
  */
 export function createDocumentAnalyzer(config: AppConfig): DocumentAnalyzer {
+  /** What answers when no AI can be asked: samples in the demo, a clear message in real operation. */
   const withoutModel = (reason: string) => (config.demoMode ? new DemoDocumentAnalyzer() : new UnavailableDocumentAnalyzer(reason));
   const withoutFile = withoutModel("Bitte zuerst ein Dokument auswählen.");
   if (config.anthropicApiKey) return new ClaudeDocumentAnalyzer(config.anthropicApiKey, config.anthropicModel, withoutFile);

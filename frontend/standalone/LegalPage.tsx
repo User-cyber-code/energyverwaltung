@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { OPERATOR } from "@/shared/legal";
 import { LegalLinks } from "./LegalLinks";
 
+/** Common layout of Impressum and Datenschutz. */
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="legal-page">

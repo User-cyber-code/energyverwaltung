@@ -13,6 +13,7 @@ import { isSignedByMeta, parseWebhook, sameSecret } from "@/server/whatsapp/webh
 /** Webhook calls contain only text and ids; photos are loaded separately. */
 const MAX_BODY_BYTES = 1_000_000;
 
+/** Meta's one-time check of the address: answers only to our verify token. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { verifyToken } = getConfig().whatsapp;
   const query = request.nextUrl.searchParams;
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   return isValid ? new NextResponse(query.get("hub.challenge") ?? "", { headers: { "Content-Type": "text/plain" } }) : new NextResponse(null, { status: 403 });
 }
 
+/** Receives messages: checks Meta's signature, answers at once and handles them afterwards. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const { appSecret } = getConfig().whatsapp;
   if (!appSecret) return new NextResponse(null, { status: 404 });

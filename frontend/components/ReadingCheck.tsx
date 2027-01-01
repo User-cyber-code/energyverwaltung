@@ -9,12 +9,14 @@ import { showMessage } from "./Messages";
 /** A bill never carries a photo reading. */
 export const BILL_READING_KINDS = READING_KINDS.filter((kind) => kind !== "foto");
 
+/** Form to confirm or correct one billed reading. */
 export function ReadingCheck({ reading, onCheck }: { reading: MeterReadingDTO; onCheck: (fields: ReadingCheckFields) => Promise<void> }) {
   const [kind, setKind] = useState<ReadingKind>(reading.kind);
   const [value, setValue] = useState(formatReading(reading.value, 3));
   const [billCorrect, setBillCorrect] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  /** Checks the entries and sends the confirmation. */
   const confirm = async () => {
     const number = parseReading(value);
     if (number === null) return showMessage("Bitte den Zählerstand als Zahl eingeben, z. B. 10.074 oder 67.030,7.", { title: "Zählerstand prüfen" });

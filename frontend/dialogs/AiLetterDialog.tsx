@@ -108,11 +108,7 @@ export function AiLetterDialog({
               <div><CheckCircle2 /></div>
               <span><small>Dokumenttyp · {review.letter.confidence} % Sicherheit</small><strong>{review.letter.type} erkannt</strong><p>{[review.letter.provider, review.fileName].filter(Boolean).join(" · ")}</p></span>
             </div>
-            <ContractMatch
-              contracts={contracts}
-              contract={contract}
-              chosenId={chosenId}
-              onChoose={setChosenId}
+            <ContractMatch contracts={contracts} contract={contract} chosenId={chosenId} onChoose={setChosenId}
               missingTitle="Kein passender Vertrag gefunden"
               text={
                 contract

@@ -35,6 +35,7 @@ type CityOnMap = { place: Place; sites: LocationDTO[] };
 /** The cities with a light: where the locations are, and where their contracts deliver to (a chain has contracts in several cities). */
 function citiesOnMap(sites: LocationDTO[], contracts: ContractDTO[], places: Map<string, Place>): CityOnMap[] {
   const cities = new Map<string, CityOnMap>();
+  /** Adds a site to its city; a site is never counted twice in one city. */
   const add = (site: LocationDTO, place: Place | null | undefined) => {
     if (!place?.at) return;
     const key = `${place.country} ${place.city}`;
@@ -49,6 +50,7 @@ function citiesOnMap(sites: LocationDTO[], contracts: ContractDTO[], places: Map
   return [...cities.values()];
 }
 
+/** Map of all sites with the choice of a country or city. */
 export function PortfolioMap({ sites, contracts, places, groups, chosen, intro, onChoose, onOpenSites }: {
   sites: LocationDTO[];
   contracts: ContractDTO[];

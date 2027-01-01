@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ChangeRequestDTO } from "@/shared/domain";
 
+/** LORE writes a question about a request to the customer. */
 export function RequestQuestionDialog({ request, onClose, onSubmit }: { request: ChangeRequestDTO; onClose: () => void; onSubmit: (question: string) => void }) {
   const [question, setQuestion] = useState(request.question);
   return (

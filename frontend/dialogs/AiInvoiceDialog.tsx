@@ -155,11 +155,7 @@ export function AiInvoiceDialog({
               </span>
               {nameMissing && <button onClick={() => nameField.current?.focus()}>Namen eintragen</button>}
             </div>
-            <ContractMatch
-              contracts={contracts}
-              contract={contract}
-              chosenId={chosenId}
-              onChoose={setChosenId}
+            <ContractMatch contracts={contracts} contract={contract} chosenId={chosenId} onChoose={setChosenId}
               missingTitle="Neuer Zählpunkt erkannt"
               text={
                 contract

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+/** Frame of a small form: title, explanation, fields, cancel and save button. */
 export function FormDialog({ title, text, submitLabel, canSubmit = true, onSubmit, onClose, extra, className = "", children }: {
   title: string;
   /** One sentence below the heading. */

@@ -55,6 +55,7 @@ export function capabilitiesOf(actor: Actor): Capabilities {
   const isAdmin = actor.accessMode === "admin";
   const privileged = isService || isAdmin;
   const rights = actor.employeeRights;
+  /** True when the customer's role is one of these. */
   const has = (role: readonly CustomerRole[]) => role.includes(actor.customerRole);
   /** Areas are open to everybody except employees without the right. */
   const sees = (right: boolean | undefined) => privileged || (right ?? true);

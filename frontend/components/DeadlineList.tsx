@@ -7,6 +7,7 @@ function daysLabel(days: number): string {
   return days === 0 ? "heute" : days === 1 ? "1 Tag" : `${days} Tage`;
 }
 
+/** Lists the next notice and contract dates; a click opens the contract. */
 export function DeadlineList({ deadlines, contracts, places, onOpen }: {
   deadlines: DeadlineDTO[];
   contracts: ContractDTO[];

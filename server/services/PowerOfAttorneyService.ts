@@ -97,6 +97,7 @@ export class PowerOfAttorneyService {
     ensureAllowed(capabilities(principal).canSignForCompany && !principal.loreStaff, DENIED.noSignature);
   }
 
+  /** Loads a site of the caller's company or answers "not found". */
   private async requireLocation(principal: Principal, id: number) {
     const [location] = await this.db.select().from(locations).where(and(eq(locations.id, id), eq(locations.tenantId, principal.tenantId)));
     if (!location) throw new NotFoundError("Standort nicht gefunden.");

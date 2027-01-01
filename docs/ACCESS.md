@@ -5,7 +5,7 @@
 | Account (`users.account_type`) | Who | Can |
 |---|---|---|
 | `lore_staff` (`tenant_id = NULL`) | LORE service team | Everything, across all customers. Can switch the view (top bar / *Einstellungen → Ansicht*) to see the open customer's portal as its admin or customer; the server then applies those smaller rights, and the history still names LORE. Customers never have this switch. |
-| `customer_admin` | The customer's admin | Company profile, employee account and rights |
+| `customer_admin` | The customer's owner and up to two further admins | Everything inside the company: contracts, bills, company profile, accounts and rights |
 | `customer` + `customer_role` | Customer users | Administrator/Bearbeiter: add, edit and delete contracts, edit location data · Buchhaltung/Prüfer: upload · Leser: read only |
 | `employee` + `rights` (JSON) | Employee | Exactly the checkboxes set in "Mitarbeiter & Rechte" |
 
@@ -13,17 +13,17 @@ Rights are **re-read from the database on every request**: deactivate someone or
 
 ## Plans (`shared/plans.ts` – the only place to change them)
 
-| Plan | Users in total | Meters (Zählpunkte) |
+| Plan | Accounts | Meters (Zählpunkte) |
 |---|---|---|
-| `meters-20` (default) | 1 | 20 |
-| `meters-40` | 1 | 40 |
-| `meters-100` | 1 | 100 |
-| `meters-200` | 1 | 200 |
-| `meters-500` | 1 | 500 |
+| `meters-20` (default) | 25 | 20 |
+| `meters-40` | 25 | 40 |
+| `meters-100` | 25 | 100 |
+| `meters-200` | 25 | 200 |
+| `meters-500` | 25 | 500 |
 
 Prices are not set yet and hidden in the portal (`SHOW_PLAN_PRICES`).
 
-Every customer has exactly one login account; the server refuses a second one. The plans differ only in the fixed number of meters. Every supply contract counts as one meter. Within the package a customer adds meters without approval. When it is full, a new meter becomes a request; LORE's approval adds one extra (paid) meter. The customer can also request several extra meters at once. After changing the table, run `npm run db:seed` once in production.
+Every customer may have up to 25 accounts (`USERS_PER_CUSTOMER`). The plans differ only in the fixed number of meters. Every supply contract counts as one meter. Within the package a customer adds meters without approval. When it is full, a new meter becomes a request; LORE's approval adds one extra (paid) meter. The customer can also request several extra meters at once. After changing the table, run `npm run db:seed` once in production.
 
 ## How a new customer gets access (implemented)
 

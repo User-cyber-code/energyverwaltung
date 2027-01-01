@@ -1,6 +1,7 @@
 /** Which sites a person may see: all of them, or a selection. */
 import type { LocationDTO } from "@/shared/domain";
 
+/** Choice "all sites" or single ones. */
 export function SiteChoice({ locations, value, onChange }: {
   locations: LocationDTO[];
   /** null = all sites. */

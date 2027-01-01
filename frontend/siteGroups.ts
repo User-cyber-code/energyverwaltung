@@ -37,6 +37,7 @@ export function groupSites(sites: LocationDTO[], places: Map<string, Place>): Si
     const label = (byCity && places.get(site.name)?.city) || countryOfSite(site.name, places);
     groups.set(label, [...(groups.get(label) ?? []), site]);
   }
+  /** Sort value: monthly cost; unrecognised addresses come last. */
   const rank = (group: SiteGroup) => (group.label === UNKNOWN_PLACE ? -1 : monthlyCost(group.sites));
   return groups.size > 1 ? [...groups].map(([label, members]) => ({ label, sites: members })).sort((a, b) => rank(b) - rank(a)) : [];
 }

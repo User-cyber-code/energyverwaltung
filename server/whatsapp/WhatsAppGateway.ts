@@ -27,10 +27,12 @@ export interface WhatsAppGateway {
 export class OfflineWhatsAppGateway implements WhatsAppGateway {
   readonly connected = false;
 
+  /** Nothing can be loaded without a connection. */
   async downloadMedia(): Promise<UploadedDocument> {
     throw new ConflictError("WhatsApp ist noch nicht verbunden.");
   }
 
+  /** Sends nothing: the answer is only shown in the portal. */
   async sendText(): Promise<void> {}
 }
 
@@ -60,6 +62,7 @@ export class MetaWhatsAppGateway implements WhatsAppGateway {
     return { name: fileName, mediaType, bytes };
   }
 
+  /** Sends a text from the customer's number. */
   async sendText(fromPhoneId: string, to: string, text: string): Promise<void> {
     await this.call(`${GRAPH_URL}/${this.graphVersion}/${encodeURIComponent(fromPhoneId)}/messages`, {
       method: "POST",

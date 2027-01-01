@@ -12,6 +12,7 @@ const TEXTS = {
   password_reset: { created: "Der Passwort-Link ist erstellt.", validity: "24 Stunden" },
 };
 
+/** Shows a one-time link with a copy button, for passing it on without e-mail. */
 export function AccountLinkDialog({ purpose, name, link, onClose }: { purpose: keyof typeof TEXTS; name: string; link: string; onClose: () => void }) {
   const { created, validity } = TEXTS[purpose];
   const [copied, setCopied] = useState(false);

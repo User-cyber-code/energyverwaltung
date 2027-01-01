@@ -20,6 +20,7 @@ const PAGE = { width: 595, height: 842, margin: 64 };
 const INK = rgb(0.06, 0.11, 0.16);
 const MAX_METERS = 24;
 
+/** Returns the signed power of attorney as PDF. */
 export async function drawPowerOfAttorney(data: PowerOfAttorneyData): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Vollmacht ${data.site}`);

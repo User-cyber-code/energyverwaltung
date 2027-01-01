@@ -27,6 +27,7 @@ import {
 } from "@/server/db/schema";
 import { analysePortfolio } from "@/server/portfolio/Intelligence";
 import { dashboardFigures, locationFigures, todayInGermany } from "@/server/portfolio/PortfolioFigures";
+import { MAX_LISTED } from "@/server/db/limits";
 import { CONTRACT_DOCUMENT_KINDS } from "@/server/storage/storeFile";
 import type { ContactDTO, CustomerSummaryDTO, PortalSnapshot } from "@/shared/domain";
 import { DEFAULT_PLAN_ID, PLAN_CATALOG } from "@/shared/plans";
@@ -47,6 +48,18 @@ import {
 import type { PowerOfAttorneyService } from "./PowerOfAttorneyService";
 import type { QuotaRequestService } from "./QuotaRequestService";
 import type { WhatsAppService } from "./WhatsAppService";
+
+/** Collects rows under their key, so every site and bill finds its own rows without searching all of them. */
+function groupBy<Row, Key>(rows: Row[], keyOf: (row: Row) => Key): Map<Key, Row[]> {
+  const groups = new Map<Key, Row[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
+}
 
 export class PortalQueryService {
   constructor(
@@ -72,6 +85,7 @@ export class PortalQueryService {
     if (!tenantRow) throw new NotFoundError("Kunde nicht gefunden.");
     const caps = capabilities(principal);
     const siteVisible = await visibleSites(this.db, principal);
+    /** True when the caller may see contracts and this site. */
     const isVisible = (site: string) => caps.seesPortfolio && siteVisible(site);
 
     const [locationRows, contractRows, invoiceRows, requestRows, auditRows, entityRows, employeeRows, billRows, [accounts], readingRows, quotaRequests, contractFiles, billFiles, whatsapp, dispatches, powersOfAttorney] =
@@ -88,7 +102,8 @@ export class PortalQueryService {
           .select()
           .from(auditEntries)
           .where(eq(auditEntries.tenantId, tenantId))
-          .orderBy(desc(auditEntries.createdAt), desc(auditEntries.id)),
+          .orderBy(desc(auditEntries.createdAt), desc(auditEntries.id))
+          .limit(MAX_LISTED),
         this.db.select().from(legalEntities).where(eq(legalEntities.tenantId, tenantId)).orderBy(asc(legalEntities.id)),
         this.db
           .select()
@@ -131,9 +146,11 @@ export class PortalQueryService {
     const contractList = contractRows.filter((row) => isVisible(row.site)).map(toContractDTO);
     const contractIds = new Set(contractList.map((contract) => contract.id));
     const today = todayInGermany();
+    const contractsBySite = groupBy(contractList, (contract) => contract.site);
+    const filesByInvoice = groupBy(billFiles, (file) => file.invoiceId);
     const locationList = locationRows
       .filter((row) => isVisible(row.name))
-      .map((row) => toLocationDTO(row, locationFigures(row.name, contractList, today)));
+      .map((row) => toLocationDTO(row, locationFigures(contractsBySite.get(row.name) ?? [], today)));
     const visibleReadings = readingRows.filter((row) => contractIds.has(row.contractId));
     const admins = employeeRows.filter((row) => row.accountType === "customer_admin");
 
@@ -149,7 +166,7 @@ export class PortalQueryService {
       contractFiles: contractFiles.filter((file) => contractIds.has(file.contractId)),
       contact: this.contact,
       invoices: invoiceRows.filter((row) => caps.seesAccounting && siteVisible(row.site)).map((row) =>
-        toInvoiceDTO(row, billFiles.filter((file) => file.invoiceId === row.id).map(({ id, fileName, originalBytes, storedBytes }) => ({ id, fileName, originalBytes, storedBytes }))),
+        toInvoiceDTO(row, (filesByInvoice.get(row.id) ?? []).map(({ id, fileName, originalBytes, storedBytes }) => ({ id, fileName, originalBytes, storedBytes }))),
       ),
       changeRequests: requestRows.filter((row) => isVisible(row.site)).map(toChangeRequestDTO),
       // The log names every site and person: only for people who see the whole company.
@@ -212,12 +229,14 @@ export class PortalQueryService {
    * requests and the state of its admin account. Only called for LORE staff.
    */
   async customers(): Promise<CustomerSummaryDTO[]> {
+    /** Turns counted rows into "customer → number". */
     const countBy = <T extends { tenantId: number }>(rows: (T & { value: number | string | null })[]) =>
       new Map(rows.map((row) => [row.tenantId, Number(row.value ?? 0)]));
 
     const [tenantRows, meterRows, userRows, locationRows, openRows, adminRows, pendingRows] = await Promise.all([
       this.db
-        .select({ tenant: tenants, plan: plans })
+        // Without the logos: with many customers they would be most of the answer.
+        .select({ tenant: { id: tenants.id, name: tenants.name, extraMeters: tenants.extraMeters, createdAt: tenants.createdAt }, plan: plans })
         .from(tenants)
         .innerJoin(plans, eq(plans.id, tenants.planId))
         .orderBy(asc(tenants.name)),
@@ -253,7 +272,6 @@ export class PortalQueryService {
       return {
         id: tenant.id,
         name: tenant.name,
-        logo: tenant.logo,
         planName: plan.name,
         monthlyPrice: formatEuroCents(plan.monthlyPriceCents),
         meters: meters.get(tenant.id) ?? 0,

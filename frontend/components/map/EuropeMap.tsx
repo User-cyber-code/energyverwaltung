@@ -23,7 +23,9 @@ export type MapLight = {
 /** Size of an element in pixels, measured as soon as it is on the page and kept up to date. */
 function useElementSize() {
   const [size, setSize] = useState<Size | null>(null);
+  /** Ref callback: starts measuring when the element appears and stops when it is removed. */
   const element = useCallback((node: HTMLDivElement) => {
+    /** Stores the current size of the element. */
     const measure = () => setSize({ width: node.clientWidth, height: node.clientHeight });
     measure();
     const observer = new ResizeObserver(measure);
@@ -33,6 +35,7 @@ function useElementSize() {
   return { element, size };
 }
 
+/** Draws the countries, the lights of the sites and, close up, the names of towns. */
 export function EuropeMap({ focus, margins, maxScale, lit, lights = [], showTowns = false, glimmer = [] }: {
   /** These points are brought into view. */
   focus: MapPoint[];

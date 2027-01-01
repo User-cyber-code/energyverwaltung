@@ -5,6 +5,7 @@ import { useRef } from "react";
 const WIDTH = 900;
 const HEIGHT = 300;
 
+/** Renders the drawing field with its "Löschen" button. */
 export function SignaturePad({ onChange }: {
   /** PNG data URL, empty after "Löschen". */
   onChange: (signature: string) => void;
@@ -16,6 +17,7 @@ export function SignaturePad({ onChange }: {
     const box = canvas.current!.getBoundingClientRect();
     return [((event.clientX - box.left) / box.width) * WIDTH, ((event.clientY - box.top) / box.height) * HEIGHT];
   };
+  /** Finger or mouse goes down: begins a new line. */
   const startStroke = (event: React.PointerEvent) => {
     const pen = canvas.current!.getContext("2d")!;
     canvas.current!.setPointerCapture(event.pointerId);
@@ -25,13 +27,16 @@ export function SignaturePad({ onChange }: {
     pen.beginPath();
     pen.moveTo(...pointOf(event));
   };
+  /** Finger or mouse moves: draws on, but only while it is pressed. */
   const continueStroke = (event: React.PointerEvent) => {
     if (!canvas.current!.hasPointerCapture(event.pointerId)) return;
     const pen = canvas.current!.getContext("2d")!;
     pen.lineTo(...pointOf(event));
     pen.stroke();
   };
+  /** Line finished: hands the picture of the signature to the form. */
   const finishStroke = () => onChange(canvas.current!.toDataURL("image/png"));
+  /** Empties the field. */
   const clear = () => {
     canvas.current!.getContext("2d")!.clearRect(0, 0, WIDTH, HEIGHT);
     onChange("");

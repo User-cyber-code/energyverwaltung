@@ -32,8 +32,11 @@ const STORAGE_KWH = 100_000;
 /** Contracts with a deadline within this time can be tendered now. */
 const PURCHASE_DAYS = 270;
 
+/** Number without decimals in German notation, e.g. "12.480". */
 const whole = (value: number) => Math.round(value).toLocaleString("de-DE");
+/** Number with one decimal in German notation, e.g. "31,5". */
 const decimal = (value: number) => value.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Everything that is not gas runs on electricity (heat pumps too). */
 const isElectricity = (contract: ContractDTO) => contract.type !== "Gas";
 
 /** Middle value; 0 for an empty list. */
@@ -171,6 +174,7 @@ function consumptionHints(contract: ContractDTO, readings: ReadingInput[], today
 
 /** Meters that may belong to another site. */
 function assignmentHints(contract: ContractDTO, contracts: ContractDTO[], locations: LocationFieldsDTO[]): HintDTO[] {
+  /** Builds the single hint of this contract. */
   const hint = (text: string): HintDTO[] => [
     { id: `assignment-${contract.id}`, topic: "Zuordnung", title: `Zähler ${contract.meter}`, text, contractId: contract.id, locationId: null },
   ];

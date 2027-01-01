@@ -5,6 +5,7 @@ import type { Area, View } from "../navigation";
 /** Two areas beside the photo button on each side, "Mehr" is one of them. */
 const SHOWN_AREAS = 3;
 
+/** Menu at the bottom of the screen on phones. */
 export function TabBar({ areas, view, onNavigate, onPhoto, onToggleMenu }: {
   areas: Area[];
   view: View;

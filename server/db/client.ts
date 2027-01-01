@@ -58,7 +58,7 @@ async function connect(): Promise<Database> {
  * production); without it the connection is encrypted but the certificate is
  * not checked, because Supabase signs with its own CA that Node does not know.
  */
-export function createPgPool(config: Pick<AppConfig, "databaseUrl" | "databaseSslCaPath">): Pool {
+export function createPgPool(config: Pick<AppConfig, "databaseUrl" | "databaseSslCaPath" | "databasePoolSize">): Pool {
   const url = new URL(config.databaseUrl!);
   const isLocal = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
   const ssl = isLocal
@@ -68,7 +68,7 @@ export function createPgPool(config: Pick<AppConfig, "databaseUrl" | "databaseSs
       : { rejectUnauthorized: false };
   // `sslmode` in the URL would override the setting above, so it is removed.
   url.searchParams.delete("sslmode");
-  return new Pool({ connectionString: url.toString(), ssl, max: 10 });
+  return new Pool({ connectionString: url.toString(), ssl, max: config.databasePoolSize, connectionTimeoutMillis: 15_000 });
 }
 
 /**

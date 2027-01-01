@@ -83,10 +83,10 @@ export class InvoiceService {
 
   /** Tells the LORE team support about the document and records it. Returns the recipient address. */
   async send(principal: Principal, id: number): Promise<string> {
+    const invoice = await this.requireOwned(this.db, principal, id);
     if (TEAM_SUPPORT.placeholder && !this.demoMode) throw new ValidationError("Die Support-Adresse ist ein Platzhalter und wird später eingetragen.");
     // Without a mail service nothing would arrive; only the demo may pretend.
     if (!this.mailer.delivers && !this.demoMode) throw new ValidationError("Der E-Mail-Versand ist noch nicht eingerichtet.");
-    const invoice = await this.requireOwned(this.db, principal, id);
     const recipient = TEAM_SUPPORT.email;
 
     await this.mailer.send({

@@ -3,9 +3,11 @@ import { Download, FileText } from "lucide-react";
 import type { InvoiceDTO } from "@/shared/domain";
 import { formatSize } from "@/shared/numbers";
 
+/** Renders one link per stored page, the PDF download and the saved space. */
 export function BillFiles({ invoice }: { invoice: InvoiceDTO }) {
   const { files } = invoice;
   if (files.length === 0) return <small className="bill-no-file">Keine Datei gespeichert</small>;
+  /** Adds up one size over all files of the bill. */
   const sum = (key: "originalBytes" | "storedBytes") => files.reduce((total, file) => total + file[key], 0);
   return (
     <span className="bill-files">

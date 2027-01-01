@@ -27,6 +27,7 @@ const ICONS = { warning: AlertTriangle, success: CheckCircle2, info: Info, quest
 let queue: readonly Message[] = [];
 const listeners = new Set<() => void>();
 
+/** Replaces the waiting messages and tells the window on screen. */
 function update(next: readonly Message[]): void {
   queue = next;
   for (const listener of listeners) listener();
@@ -56,6 +57,7 @@ export function askConfirm(title: string, text: string, confirmLabel: string): P
   return open({ tone: "question", title, text, confirmLabel });
 }
 
+/** Registers a listener for new messages; the returned function removes it again. */
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);

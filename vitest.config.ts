@@ -3,7 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL(".", import.meta.url)),
+      // Lets the tests call the route handlers directly.
+      "server-only": fileURLToPath(new URL("./tests/support/serverOnly.ts", import.meta.url)),
+    },
   },
   test: {
     environment: "node",

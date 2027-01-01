@@ -1,6 +1,6 @@
 /** Admin creates or edits an employee: person, role, sites and, if needed, every single right. */
 import { useState } from "react";
-import { EMPLOYEE_ROLES, ROLE_RIGHTS, type EmployeeDTO, type EmployeeRights, type EmployeeRole, type LocationDTO } from "@/shared/domain";
+import { EMPLOYEE_ROLES, MIN_PASSWORD_LENGTH, ROLE_RIGHTS, type EmployeeDTO, type EmployeeRights, type EmployeeRole, type LocationDTO } from "@/shared/domain";
 import type { EmployeePayload } from "../api/portalApi";
 import { FormDialog, TextField } from "../components/FormDialog";
 import { showMessage } from "../components/Messages";
@@ -35,6 +35,7 @@ const SITE_ROLES: readonly EmployeeRole[] = ["Hausmeister", "Standortleitung"];
 /** An employee starts as bookkeeper; the role is one click away. */
 const NEW_RIGHTS: EmployeeRights = { ...ROLE_RIGHTS.Buchhaltung, role: "Buchhaltung", locationIds: null };
 
+/** Form for an employee account: person, role, rights and sites. */
 export function EmployeeAccessDialog({ employee, locations, userUsage, onClose, onSave }: {
   /** null = new account. */
   employee: EmployeeDTO | null;
@@ -54,7 +55,9 @@ export function EmployeeAccessDialog({ employee, locations, userUsage, onClose, 
     rights: employee?.rights ?? NEW_RIGHTS,
   });
   const { rights } = draft;
+  /** Changes single fields of the form. */
   const update = (values: Partial<EmployeePayload>) => setDraft((current) => ({ ...current, ...values }));
+  /** Changes single rights and keeps the others. */
   const updateRights = (values: Partial<EmployeeRights>) => update({ rights: { ...rights, ...values } });
 
   /** Takes over the rights of a role; "Individuell" keeps the current ones. */
@@ -67,7 +70,7 @@ export function EmployeeAccessDialog({ employee, locations, userUsage, onClose, 
   const save = () => {
     const passwordOk = !draft.password || draft.password.length >= 8;
     if (!draft.firstName.trim() || !draft.lastName.trim() || !draft.email.includes("@") || !passwordOk) {
-      return showMessage("Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens 8 Zeichen eintragen.");
+      return showMessage(`Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens ${MIN_PASSWORD_LENGTH} Zeichen eintragen.`);
     }
     if (rights.locationIds?.length === 0) return showMessage("Bitte mindestens ein Objekt zuweisen oder „Alle Objekte“ wählen.");
     onSave(draft);

@@ -12,6 +12,7 @@ import { ModelDocumentAnalyzer, SYSTEM_PROMPT, UNREADABLE } from "./ModelDocumen
 export class ClaudeDocumentAnalyzer extends ModelDocumentAnalyzer {
   private readonly client: Anthropic;
 
+  /** `fallback` answers requests without a file. */
   constructor(
     apiKey: string,
     private readonly model: string,

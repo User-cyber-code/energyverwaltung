@@ -9,6 +9,7 @@ export class DomainError extends Error {
   /** Global marker: Next.js may bundle this module twice, so class identity alone is not reliable. */
   readonly [DOMAIN_ERROR] = true;
 
+  /** `message` is shown to the user as it is. */
   constructor(
     message: string,
     readonly status: number,
@@ -29,6 +30,7 @@ export class DomainError extends Error {
 
 /** The input is invalid (HTTP 400). */
 export class ValidationError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message: string) {
     super(message, 400);
   }
@@ -36,6 +38,7 @@ export class ValidationError extends DomainError {
 
 /** No valid session (HTTP 401). */
 export class UnauthorizedError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message = "Bitte melden Sie sich an.") {
     super(message, 401);
   }
@@ -43,6 +46,7 @@ export class UnauthorizedError extends DomainError {
 
 /** Signed in, but not allowed to do this (HTTP 403). */
 export class ForbiddenError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message: string) {
     super(message, 403);
   }
@@ -50,6 +54,7 @@ export class ForbiddenError extends DomainError {
 
 /** The record does not exist in the caller's tenant (HTTP 404). */
 export class NotFoundError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message = "Datensatz nicht gefunden.") {
     super(message, 404);
   }
@@ -57,6 +62,7 @@ export class NotFoundError extends DomainError {
 
 /** The request conflicts with existing data or a plan limit (HTTP 409). */
 export class ConflictError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message: string) {
     super(message, 409);
   }
@@ -64,6 +70,7 @@ export class ConflictError extends DomainError {
 
 /** Too many attempts in a short time (HTTP 429). */
 export class TooManyRequestsError extends DomainError {
+  /** `message` is shown to the user as it is. */
   constructor(message: string) {
     super(message, 429);
   }

@@ -14,7 +14,9 @@ export function cornersOf(countries: string[]): MapPoint[] {
   if (numbers.length === 0) return [];
   const xs = numbers.filter((_, i) => i % 2 === 0);
   const ys = numbers.filter((_, i) => i % 2 === 1);
+  /** Smallest value of a long list (Math.min(...list) fails on very long ones). */
   const smallest = (values: number[]) => values.reduce((a, b) => Math.min(a, b));
+  /** Largest value of a long list. */
   const largest = (values: number[]) => values.reduce((a, b) => Math.max(a, b));
   return [unproject([smallest(xs), Math.max(smallest(ys), NORTH_END)]), unproject([largest(xs), largest(ys)])];
 }

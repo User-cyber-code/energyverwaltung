@@ -8,6 +8,7 @@ import type { UploadedDocument } from "./DocumentAnalyzer";
 
 const FILE_NAME = /^Zählerfoto ([A-Z0-9]+) (\d+)\.png$/;
 
+/** Returns the picture of a meter showing `reading` as PNG. */
 export async function drawSampleMeterPhoto(meter: string, reading: number): Promise<UploadedDocument> {
   const digits = String(reading).padStart(6, "0");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900">

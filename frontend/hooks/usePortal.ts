@@ -26,6 +26,7 @@ export function usePortal(initial: PortalSnapshot): PortalStore {
   const [snapshot, setSnapshot] = useState(initial);
   const capabilities = useMemo(() => capabilitiesOf(snapshot.session), [snapshot.session]);
 
+  /** Runs a request and takes over the fresh data; returns null after an error, which is shown to the user. */
   const run = useCallback(async <T,>(call: () => Promise<T>): Promise<T | null> => {
     try {
       const result = await call();

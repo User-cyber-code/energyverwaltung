@@ -29,6 +29,7 @@ import type { RequestableField } from "@/shared/recordFields";
 
 /** Error returned by the API; `message` is the German text for the user. */
 export class ApiError extends Error {
+  /** Keeps the HTTP status next to the server's message, e.g. to react to 401. */
   constructor(
     message: string,
     readonly status: number,

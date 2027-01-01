@@ -1,6 +1,7 @@
 /** Choice of one meter, grouped by site. */
 import type { ContractDTO } from "@/shared/domain";
 
+/** Selection list of all meters with their site. */
 export function MeterSelect({ label, contracts, value, onChange }: {
   label: string;
   contracts: ContractDTO[];

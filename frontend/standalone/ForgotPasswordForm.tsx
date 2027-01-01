@@ -1,30 +1,19 @@
 "use client";
 
 /** "Passwort vergessen": asks for the e-mail address and says what happens next. */
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { portalApi } from "@/frontend/api/portalApi";
 import { AuthLayout, FormError } from "./AuthLayout";
+import { useSubmit } from "./useSubmit";
 
 /** Renders the form, or the confirmation once the link was requested. */
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState(false);
-  const [error, setError] = useState("");
-
-  /** Requests the link. The answer is the same whether or not the account exists. */
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await portalApi.requestPasswordReset(email);
-      setRequested(true);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Der Link konnte nicht angefordert werden.");
-    }
-    setBusy(false);
-  };
+  const { busy, error, submit } = useSubmit(async () => {
+    await portalApi.requestPasswordReset(email); // same answer whether or not the account exists
+    setRequested(true);
+  }, "Der Link konnte nicht angefordert werden.");
 
   if (requested) {
     return (

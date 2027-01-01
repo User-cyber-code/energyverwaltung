@@ -8,6 +8,7 @@ import { OPERATOR } from "@/shared/legal";
 export const metadata: Metadata = { title: "Datenschutz | LORE Energieportal" };
 export const dynamic = "force-dynamic";
 
+/** Page /datenschutz: shows the privacy notice from shared/legal. */
 export default function DatenschutzPage() {
   const config = getConfig();
   const recognition = config.anthropicApiKey ? "Anthropic (Claude)" : config.geminiApiKey ? "Google (Gemini)" : null;

@@ -5,6 +5,7 @@ import { OPERATOR } from "@/shared/legal";
 
 export const metadata: Metadata = { title: "Impressum | LORE Energieportal" };
 
+/** Page /impressum: shows the operator of the portal. */
 export default function ImpressumPage() {
   return (
     <LegalPage title="Impressum">

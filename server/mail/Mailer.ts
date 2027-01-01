@@ -67,10 +67,12 @@ export class ResendMailer implements Mailer {
 export class ReportingMailer implements Mailer {
   readonly delivers: boolean;
 
+  /** `inner` does the actual sending. */
   constructor(private readonly inner: Mailer) {
     this.delivers = inner.delivers;
   }
 
+  /** Sends the mail; a failure becomes a message the user understands. */
   async send(mail: OutgoingMail): Promise<void> {
     try {
       await this.inner.send(mail);

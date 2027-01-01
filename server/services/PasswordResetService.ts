@@ -28,21 +28,23 @@ type UserRow = typeof users.$inferSelect;
 export type CustomerResetLink = { name: string; email: string; link: string | undefined };
 
 export class PasswordResetService {
-  private readonly limiter = new AttemptLimiter(MAX_REQUESTS, "Für diese Adresse wurden bereits mehrere Links angefordert. Bitte in 15 Minuten erneut versuchen.");
+  private readonly limiter: AttemptLimiter;
 
+  /** Sets up the limit of links per address. */
   constructor(
     private readonly db: Database,
     private readonly mailer: Mailer,
     private readonly invitations: InvitationService,
-  ) {}
+  ) {
+    this.limiter = new AttemptLimiter(db, "reset", MAX_REQUESTS, "Für diese Adresse wurden bereits mehrere Links angefordert. Bitte in 15 Minuten erneut versuchen.");
+  }
 
   /** Throws when no link can be requested now. Never tells whether the address has an account. */
-  ensureCanRequest(email: string): void {
+  async ensureCanRequest(email: string): Promise<void> {
     if (!this.mailer.delivers) {
       throw new ValidationError("Der E-Mail-Versand ist noch nicht eingerichtet. Bitte wenden Sie sich an das LORE Service-Team, es erstellt Ihnen einen Link.");
     }
-    this.limiter.ensureNotBlocked(email);
-    this.limiter.countAttempt(email);
+    await this.limiter.countAttempt(email);
   }
 
   /** E-mails a reset link if an active account has this address; otherwise does nothing. */

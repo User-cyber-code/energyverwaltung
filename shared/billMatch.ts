@@ -21,6 +21,7 @@ export function contractOfBill<C extends Candidate>(bill: BillFields, contracts:
   if (byMalo || meter) return byMalo;
 
   let found = bill.address ? contracts.filter((contract) => addressKey(contract.address) === addressKey(bill.address)) : [];
+  /** Applies a further condition, but only while several contracts are left. */
   const narrow = (test: (contract: C) => boolean) => {
     if (found.length > 1) found = found.filter(test);
   };

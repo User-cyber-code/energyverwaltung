@@ -15,6 +15,7 @@ const TIMEOUT_MS = 90_000;
 type GeminiAnswer = { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
 
 export class GeminiDocumentAnalyzer extends ModelDocumentAnalyzer {
+  /** `fallback` answers requests without a file. */
   constructor(
     private readonly apiKey: string,
     private readonly model: string,
@@ -23,6 +24,7 @@ export class GeminiDocumentAnalyzer extends ModelDocumentAnalyzer {
     super(fallback);
   }
 
+  /** Sends the pages to Gemini and returns its answer, checked against the schema. */
   protected async extract<T>(files: UploadedDocument[], instruction: string, schema: z.ZodType<T>): Promise<T> {
     const pages = files.map((file) => ({ inlineData: { mimeType: file.mediaType, data: Buffer.from(file.bytes).toString("base64") } }));
     const body = JSON.stringify({
@@ -47,6 +49,7 @@ export class GeminiDocumentAnalyzer extends ModelDocumentAnalyzer {
     return GeminiDocumentAnalyzer.parse(text, schema);
   }
 
+  /** One HTTP call. The key travels only in a header, never in the address or in a log. */
   private post(body: string): Promise<Response> {
     return fetch(`${API}/${this.model}:generateContent`, {
       method: "POST",

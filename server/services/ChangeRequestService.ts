@@ -15,25 +15,16 @@ import type { Database } from "@/server/db/client";
 import { changeRequests, contracts, storedFiles } from "@/server/db/schema";
 import type { FileCompressor } from "@/server/storage/FileCompressor";
 import { storeFile } from "@/server/storage/storeFile";
-import { CANCELLATION_STATES, isRequestOpen, nextRequestStatus, type RequestStatus, type RequestUrgency } from "@/shared/domain";
+import { CANCELLATION_STATES, isRequestOpen, nextRequestStatus, type ChangeRequestDTO, type RequestStatus } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { formatReading, parseGermanNumber } from "@/shared/numbers";
-import { contractFieldLabel, type ChangeableContractField } from "@/shared/recordFields";
+import { contractFieldLabel } from "@/shared/recordFields";
 import { AuditLog } from "./AuditLog";
 import { ContractService } from "./ContractService";
 import type { ContractChangeInput, SupplyPointInput } from "./inputs";
 
 /** Data needed to file a request. */
-export type NewRequest = {
-  contractNumber: string;
-  site: string;
-  fieldKey: ChangeableContractField | null;
-  field: string;
-  oldValue: string;
-  newValue: string;
-  reason: string;
-  urgency: RequestUrgency;
-  evidence: string;
+export type NewRequest = Pick<ChangeRequestDTO, "contractNumber" | "site" | "fieldKey" | "field" | "oldValue" | "newValue" | "reason" | "urgency" | "evidence"> & {
   evidenceFileId?: number | null;
   /** "New meter" requests: everything entered, so the approval can create it. */
   supplyPoint?: SupplyPointInput;

@@ -47,6 +47,7 @@ function storageNote({ originalBytes, storedBytes }: StorageInfo): string {
 
 type Phase = "upload" | "analyzing" | "result";
 
+/** Upload of a meter photo or bill, followed by the result or the question which meter it belongs to. */
 export function MeterReadingDialog({
   mode,
   contracts,

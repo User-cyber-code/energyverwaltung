@@ -16,6 +16,7 @@
 import { and, eq } from "drizzle-orm";
 import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAnalyzer";
 import { DEMO_FILE_NAMES } from "@/server/ai/DemoDocumentAnalyzer";
+import type { AttemptLimiter } from "@/server/auth/AttemptLimiter";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
@@ -44,27 +45,29 @@ export class AiDocumentService {
     private readonly db: Database,
     private readonly analyzer: DocumentAnalyzer,
     private readonly compressor: FileCompressor,
+    private readonly aiLimiter: AttemptLimiter,
   ) {}
 
   /** Step 2 of the invoice wizard: let the AI read the bill. */
   async analyzeInvoice(principal: Principal, file: UploadedDocument | null, scenario: InvoiceScenario): Promise<InvoiceAnalysis> {
-    AiDocumentService.ensureMayAnalyze(principal);
+    await this.ensureMayAnalyze(principal);
     const data = await this.analyzer.analyzeInvoice({ file, scenario });
     return { fileName: file?.name ?? DEMO_FILE_NAMES.invoice[scenario], data };
   }
 
   /** Recognise a supplier letter. */
   async analyzeLetter(principal: Principal, file: UploadedDocument | null, declaredType: LetterType): Promise<LetterAnalysis> {
-    AiDocumentService.ensureMayAnalyze(principal);
+    await this.ensureMayAnalyze(principal);
     const result = await this.analyzer.analyzeLetter({ file, declaredType });
     return { fileName: file?.name ?? DEMO_FILE_NAMES.letter, result };
   }
 
-  /** Reading a document with the AI needs both rights: uploading and using the AI. */
-  private static ensureMayAnalyze(principal: Principal): void {
+  /** Reading a document with the AI needs both rights (uploading and using the AI) and counts towards the customer's limit. */
+  private async ensureMayAnalyze(principal: Principal): Promise<void> {
     const caps = capabilities(principal);
     ensureAllowed(caps.canUpload, DENIED.noUpload);
     ensureAllowed(caps.usesAi, DENIED.noAi);
+    await this.aiLimiter.countAttempt(String(principal.tenantId));
   }
 
   /** Step 3 of the invoice wizard: store the reviewed values in one transaction. */

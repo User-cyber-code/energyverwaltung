@@ -18,6 +18,7 @@ const MIN_IMAGE_BYTES = 15_000;
 /** Upper limit for all unpacked data, so a manipulated file cannot fill the memory. */
 const MAX_UNPACKED = 60 * 1024 * 1024;
 
+/** Short form for a PDF name object. */
 const name = (key: string) => PDFName.of(key);
 
 /** Returns the rewritten PDF, or null when it has to stay as it is. */

@@ -4,6 +4,7 @@
  * implementation (e.g. a real mailer or a mock analyzer) happens in one place.
  */
 import type { DocumentAnalyzer } from "@/server/ai/DocumentAnalyzer";
+import { AttemptLimiter } from "@/server/auth/AttemptLimiter";
 import { AuthService } from "@/server/auth/AuthService";
 import type { AppConfig } from "@/server/config/env";
 import type { Database } from "@/server/db/client";
@@ -36,6 +37,9 @@ export type ServiceDependencies = {
   whatsapp: WhatsAppGateway;
 };
 
+/** Documents one customer may have read by the (paid) AI within 15 minutes. */
+const MAX_AI_DOCUMENTS = 200;
+
 /** Builds the full set of application services. */
 export function createServices({ db, config, mailer, analyzer, whatsapp: gateway }: ServiceDependencies) {
   const compressor = new FileCompressor(config.ghostscriptPath);
@@ -43,7 +47,8 @@ export function createServices({ db, config, mailer, analyzer, whatsapp: gateway
   const contractsService = new ContractService(db, changeRequests);
   const invitations = new InvitationService(db, mailer, config);
   const quota = new QuotaRequestService(db);
-  const readings = new MeterReadingService(db, analyzer, compressor, changeRequests);
+  const aiLimiter = new AttemptLimiter(db, "ai", MAX_AI_DOCUMENTS, "Es wurden gerade sehr viele Dokumente gelesen. Bitte in 15 Minuten erneut versuchen.");
+  const readings = new MeterReadingService(db, analyzer, compressor, changeRequests, aiLimiter);
   const invoices = new InvoiceService(db, mailer, config.demoMode);
   const whatsapp = new WhatsAppService(db, gateway, readings, compressor, config.demoMode);
   const dispatches = new DispatchService(db, mailer, invoices, config.demoMode);
@@ -59,7 +64,7 @@ export function createServices({ db, config, mailer, analyzer, whatsapp: gateway
     employees: new EmployeeService(db, invitations),
     invitations,
     passwordReset: new PasswordResetService(db, mailer, invitations),
-    ai: new AiDocumentService(db, analyzer, compressor),
+    ai: new AiDocumentService(db, analyzer, compressor, aiLimiter),
     readings,
     whatsapp,
     dispatches,

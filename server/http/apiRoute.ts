@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/server/auth/sessionToken";
 import { getConfig } from "@/server/config/env";
-import { DomainError, ValidationError } from "@/server/core/errors";
+import { DomainError, ForbiddenError, ValidationError } from "@/server/core/errors";
 import type { Principal } from "@/server/core/principal";
 import type { Services } from "@/server/services";
 import type { PortalSnapshot } from "@/shared/domain";
@@ -31,6 +31,10 @@ export type FileBody = { fileName: string; mediaType: string; bytes: Uint8Array 
 /** What a handler may return: data for the JSON body (or a file) and optionally a new session. */
 export type RouteResult = { body: unknown; sessionToken?: string | null; file?: FileBody };
 
+/** Largest JSON body: a logo or signature as data URL fits, nothing bigger is ever sent. */
+const MAX_JSON_BYTES = 3_000_000;
+const TOO_LARGE = "Die Anfrage ist zu groß.";
+
 type NextRouteContext = { params: Promise<Record<string, string>> };
 
 /** Wraps a handler that requires a resolved principal (all portal endpoints). */
@@ -46,6 +50,7 @@ export function apiRoute(handler: (ctx: RouteContext) => Promise<RouteResult>) {
 export function publicApiRoute(handler: (ctx: PublicRouteContext) => Promise<RouteResult>) {
   return async (request: NextRequest, context: NextRouteContext): Promise<NextResponse> => {
     try {
+      ensureSameSite(request);
       const services = await getServices();
       const params = (await context.params) ?? {};
       const result = await handler({ request, params, services });
@@ -55,6 +60,42 @@ export function publicApiRoute(handler: (ctx: PublicRouteContext) => Promise<Rou
       return errorResponse(error);
     }
   };
+}
+
+/**
+ * Refuses changes that another website triggers in the signed-in person's
+ * browser. Browsers set Sec-Fetch-Site themselves; a website cannot forge it.
+ */
+function ensureSameSite(request: NextRequest): void {
+  const isChange = request.method !== "GET" && request.method !== "HEAD";
+  if (isChange && request.headers.get("sec-fetch-site") === "cross-site") throw new ForbiddenError("Diese Anfrage kam von einer fremden Website.");
+}
+
+/** Address of the caller as reported by the hosting provider; undefined when the portal runs without a proxy. */
+export function clientIp(request: NextRequest): string | undefined {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+}
+
+/** Throws when the announced size of the request is above `maxBytes`. */
+export function ensureAnnouncedSize(request: NextRequest, maxBytes: number): void {
+  if (Number(request.headers.get("content-length") ?? 0) > maxBytes) throw new ValidationError(TOO_LARGE);
+}
+
+/** Reads the body as text and stops as soon as it is larger than allowed, whatever size was announced. */
+async function readLimitedText(request: NextRequest): Promise<string> {
+  ensureAnnouncedSize(request, MAX_JSON_BYTES);
+  const chunks: Uint8Array[] = [];
+  const reader = request.body?.getReader();
+  let size = 0;
+  for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
+    size += part.value.byteLength;
+    if (size > MAX_JSON_BYTES) {
+      await reader!.cancel(); // does not wait for the rest
+      throw new ValidationError(TOO_LARGE);
+    }
+    chunks.push(part.value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /**
@@ -73,10 +114,18 @@ export async function snapshotForToken(services: Services, token: string): Promi
 
 /** Parses the JSON body with a Zod schema; invalid input becomes a 400 with the first message. */
 export async function parseBody<T extends z.ZodType>(request: NextRequest, schema: T): Promise<z.infer<T>> {
-  const raw = await request.json().catch(() => {
+  return parseJson(schema, await readLimitedText(request));
+}
+
+/** Validates JSON text with a Zod schema; broken JSON becomes a 400 as well. */
+export function parseJson<T extends z.ZodType>(schema: T, text: string): z.infer<T> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
     throw new ValidationError("Ungültige Anfrage.");
-  });
-  return parseWith(schema, raw);
+  }
+  return parseWith(schema, value);
 }
 
 /** Validates any value with a Zod schema, throwing a ValidationError with a readable message. */

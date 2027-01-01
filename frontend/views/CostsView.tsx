@@ -9,6 +9,7 @@ type Unit = "euro" | "kwh";
 
 /** Sites of one use as bars; the conspicuous one is amber. */
 function SiteBars({ sites, unit }: { sites: IntelligenceDTO["benchmark"][number]["sites"]; unit: Unit }) {
+  /** The compared figure of a site in the chosen unit; null = unknown. */
   const valueOf = (site: (typeof sites)[number]) => (unit === "euro" ? site.euroPerM2 : site.kwhPerM2);
   const highest = Math.max(...sites.map((site) => valueOf(site) ?? 0), 1);
   return (
@@ -27,6 +28,7 @@ function SiteBars({ sites, unit }: { sites: IntelligenceDTO["benchmark"][number]
   );
 }
 
+/** Page "Kosten": comparison of similar sites, hints and the purchase assistant. */
 export function CostsView({ figures, locations, contracts, intelligence, canRequest, onOpenContract, onEditLocation, onRequestOffers }: {
   figures: DashboardDTO;
   locations: LocationDTO[];

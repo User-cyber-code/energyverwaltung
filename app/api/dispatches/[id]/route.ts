@@ -1,7 +1,7 @@
-/** POST /api/dispatches/:id – { action: "erinnern" } repeats the mail, { action: "bestaetigen" } records the answer. */
 import { apiRoute, idParam, mutate, parseBody } from "@/server/http/apiRoute";
 import { dispatchActionInput } from "@/server/services/inputs";
 
+/** POST /api/dispatches/:id – { action: "erinnern" } repeats the mail, { action: "bestaetigen" } records the answer. */
 export const POST = apiRoute(async (ctx) => {
   const { action } = await parseBody(ctx.request, dispatchActionInput);
   const { dispatches } = ctx.services;

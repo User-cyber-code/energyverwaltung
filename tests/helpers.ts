@@ -35,6 +35,7 @@ export const TEST_CONFIG: AppConfig = {
   isProduction: false,
   databaseUrl: undefined,
   databaseSslCaPath: undefined,
+  databasePoolSize: 10,
   pgliteDataDir: "",
   sessionSecret: "test-secret-test-secret-test-secret-1234",
   demoMode: true,

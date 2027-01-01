@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 const KEY_LENGTH = 64;
+/** Valid format, but no password leads to it: used to spend the same time on unknown accounts. */
+export const UNUSABLE_HASH = `scrypt$${Buffer.alloc(16).toString("base64")}$${Buffer.alloc(KEY_LENGTH).toString("base64")}`;
 
 /** Hashes a plain password with a fresh random salt. */
 export async function hashPassword(password: string): Promise<string> {

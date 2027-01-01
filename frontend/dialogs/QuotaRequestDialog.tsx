@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { MeterQuotaDTO, QuotaRequestDTO } from "@/shared/domain";
 import { QuotaRequestForm } from "../components/MeterQuota";
 
+/** Form to ask LORE for more meters than the package contains. */
 export function QuotaRequestDialog({
   quota,
   pending,

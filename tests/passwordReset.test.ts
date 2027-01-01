@@ -57,11 +57,11 @@ describe("password reset", () => {
 
   it("answers the same for every address: limit after three requests, hint without e-mail service", async () => {
     for (const email of [EMAIL, "niemand@example.com"]) {
-      for (let i = 0; i < 3; i++) app.services.passwordReset.ensureCanRequest(email);
-      expect(() => app.services.passwordReset.ensureCanRequest(email)).toThrow("in 15 Minuten");
+      for (let i = 0; i < 3; i++) await app.services.passwordReset.ensureCanRequest(email);
+      await expect(app.services.passwordReset.ensureCanRequest(email)).rejects.toThrow("in 15 Minuten");
     }
     app.mailer.delivers = false;
-    expect(() => app.services.passwordReset.ensureCanRequest(EMAIL)).toThrow("LORE Service-Team");
+    await expect(app.services.passwordReset.ensureCanRequest(EMAIL)).rejects.toThrow("LORE Service-Team");
   });
 
   it("expires after 24 hours", async () => {

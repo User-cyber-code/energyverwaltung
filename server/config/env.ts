@@ -17,6 +17,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().optional().transform((v) => v || undefined),
   DATABASE_SSL_CA: z.string().optional().transform((v) => v || undefined),
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
   PGLITE_DATA_DIR: z.string().default(".data/pglite"),
   SESSION_SECRET: z.string().optional().transform((v) => v || undefined),
   DEMO_MODE: z
@@ -85,6 +86,8 @@ export type AppConfig = {
   databaseUrl: string | undefined;
   /** Path to the database server's CA certificate (Supabase: "Download certificate"); enables full TLS verification. */
   databaseSslCaPath: string | undefined;
+  /** Connections one server keeps open to PostgreSQL. */
+  databasePoolSize: number;
   pgliteDataDir: string;
   sessionSecret: string;
   demoMode: boolean;
@@ -129,6 +132,7 @@ export function getConfig(): AppConfig {
     isProduction,
     databaseUrl: env.DATABASE_URL,
     databaseSslCaPath: env.DATABASE_SSL_CA,
+    databasePoolSize: env.DATABASE_POOL_SIZE,
     pgliteDataDir: env.PGLITE_DATA_DIR,
     sessionSecret: env.SESSION_SECRET ?? DEV_SESSION_SECRET,
     demoMode: env.DEMO_MODE,

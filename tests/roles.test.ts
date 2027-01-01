@@ -13,8 +13,8 @@ let siteId: (name: string) => number;
 async function employee(name: string, rights: EmployeeRights): Promise<Principal> {
   const admin = await app.as("admin");
   const email = `${name.toLowerCase()}@example.com`;
-  await app.services.employees.save(admin, { firstName: name, lastName: "Test", email, password: "geheim-1234", active: true, rights });
-  return app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword(email, "geheim-1234"));
+  await app.services.employees.save(admin, { firstName: name, lastName: "Test", email, password: "geheim-123456", active: true, rights });
+  return app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword(email, "geheim-123456"));
 }
 
 beforeAll(async () => {
@@ -35,7 +35,7 @@ describe("employee roles", () => {
 
   it("refuses other sites, bills and edits on the server as well", async () => {
     const all = await app.services.portal.snapshot(await app.as("admin"));
-    const caretaker = await app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword("hausmeister@example.com", "geheim-1234"));
+    const caretaker = await app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword("hausmeister@example.com", "geheim-123456"));
     const other = all.contracts.find((c) => c.site === "City Fitness Leipzig")!;
     const photo = { name: "digital.png", mediaType: "image/png", bytes: new Uint8Array([1]) };
     expect((await expectError(app.services.readings.recordPhoto(caretaker, photo, { contractId: other.id }))).status).toBe(404);
@@ -61,7 +61,7 @@ describe("employee roles", () => {
     const { locations } = await app.services.portal.snapshot(service);
     const { id, meters, contracts, cost, deadline, risk, ...fields } = locations.find((l) => l.name === "City Fitness Leipzig")!;
     await app.services.locations.update(service, id, { ...fields, name: "Fitness Leipzig" });
-    const after = await app.services.portal.snapshot(await app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword("leitung@example.com", "geheim-1234")));
+    const after = await app.services.portal.snapshot(await app.services.auth.resolvePrincipal(await app.services.auth.loginWithPassword("leitung@example.com", "geheim-123456")));
     expect(after.locations[0]).toMatchObject({ name: "Fitness Leipzig", meters, contracts, cost, deadline, risk });
   });
 
@@ -89,7 +89,7 @@ describe("owner and further admins", () => {
     const second = { ...owner, userId: admins[1].id };
     expect((await expectError(app.services.employees.saveAdmin(second, { ...input(2), id: admins[2].id }))).status).toBe(403);
     expect((await expectError(app.services.employees.saveAdmin(owner, { ...input(9), id: admins[0].id }))).status).toBe(400);
-    await app.services.employees.save(second, { firstName: "Neu", lastName: "Test", email: "neu@example.com", password: "geheim-1234", active: true, rights: DEFAULT_EMPLOYEE_RIGHTS });
+    await app.services.employees.save(second, { firstName: "Neu", lastName: "Test", email: "neu@example.com", password: "geheim-123456", active: true, rights: DEFAULT_EMPLOYEE_RIGHTS });
     expect(await app.db.select().from(users).where(eq(users.email, "neu@example.com"))).toHaveLength(1);
   });
 });

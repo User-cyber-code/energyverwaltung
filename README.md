@@ -5,6 +5,8 @@ The interface is identical to the live demo. Behind it are now a real backend, a
 
 - **Diagrams (UML, classes, ER, sequences):** [docs/diagrams.md](docs/diagrams.md)
 - **User access, onboarding, roadmap:** [docs/ACCESS.md](docs/ACCESS.md)
+- **How to use the portal (Arabic):** [docs/ANLEITUNG-AR.md](docs/ANLEITUNG-AR.md)
+- **Many users, measured speed:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 ## Put the portal online (real operation)
 
@@ -33,7 +35,9 @@ Without `DATABASE_URL`, an embedded PostgreSQL (PGlite) under `.data/pglite` is 
 | Command | Purpose |
 |---|---|
 | `npm run dev` / `build` / `start` | Develop / build / run in production |
-| `npm test` | 164 tests (permissions, login, password reset, supplier letters, bill downloads, all services, tenant isolation, dashboard figures, the full onboarding path, meter photos, bill checking and compression with the invented samples in `tests/fixtures/samples`) on an in-memory database |
+| `npm test` | All rules and services, every address of the API (without login, from foreign websites, with the ids of another customer) and the code itself (comments, copied blocks, secrets, diagrams) on an in-memory database |
+| `npm run docs:diagrams` | Draws the class and database diagrams in `docs/diagrams.md` from the code |
+| `npm run test:load` | Load test against a **local** PostgreSQL, see [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a new SQL migration after changing `server/db/schema.ts` |
 | `npm run db:migrate` · `npm run db:seed` | Migrate the production database, write the plans (+ demo data when `DEMO_MODE=true`) |
@@ -55,6 +59,7 @@ Node.js ≥ 22.13 is required. On Windows, keep the project in a **short path** 
 | `GHOSTSCRIPT_PATH` | Optional: Ghostscript program; shrinks scanned PDF bills further. Photos are always shrunk (WebP), PDFs always too (scans inside are scaled down, the rest is packed with Brotli) |
 | `DATABASE_URL` | PostgreSQL, e.g. Supabase (guide: [docs/SUPABASE.md](docs/SUPABASE.md)). Empty = local PGlite |
 | `DATABASE_SSL_CA` | Optional: database CA certificate, so the server certificate is verified too |
+| `DATABASE_POOL_SIZE` | Database connections per portal server, default 10. Servers × this number must stay below the limit of the database |
 | `SESSION_SECRET` | ≥ 32 random characters, signs the login cookie |
 | `DEMO_MODE` | `true` = demo access switch and demo reset. `false` = login only via `/login` |
 | `PUBLIC_APP_URL` | Public address of the portal; used in invitation links |
@@ -95,6 +100,20 @@ Plan prices are hidden in the portal for now; switch `SHOW_PLAN_PRICES` in [`sha
 - **Accounts**: the owner invites up to two further admins, every admin creates employees with a role (`ROLE_RIGHTS` in [`shared/domain.ts`](shared/domain.ts)) and, if wanted, only some sites. The number of accounts per customer is `USERS_PER_CUSTOMER` in [`shared/plans.ts`](shared/plans.ts).
 - **LORE Intelligence** (Kosten): compares the customer's own sites with the same use per m², lists things to check and bundles contracts with a near deadline. Rules and limits: [`server/portfolio/Intelligence.ts`](server/portfolio/Intelligence.ts). It never shows market prices or promises savings, because the portal has no source for them.
 - **Power of attorney** (Anfragen → Vollmachten): one per site, signed on the screen, stored as PDF. The text is in [`shared/powerOfAttorney.ts`](shared/powerOfAttorney.ts); have a lawyer check it.
+
+## Security
+
+| Protection | Where |
+|---|---|
+| Customers are separated in every query; a test tries every address with the ids of another customer | `server/services`, `tests/api.test.ts` |
+| Passwords are stored as scrypt hashes; 8 wrong passwords per account and 200 per internet address lock the login for 15 minutes, also with several servers | `server/auth` |
+| Login cookie: signed, not readable by scripts, HTTPS only, ends with a password change | `server/auth/sessionToken.ts` |
+| Changes started by a foreign website are refused; size limits for every request | `server/http/apiRoute.ts` |
+| Content-Security-Policy, HSTS and other headers; nothing is loaded from foreign servers | `next.config.ts` |
+| At most 200 documents per customer in 15 minutes for the AI (costs) | `AiDocumentService` |
+| Keys only in the server's environment; a test searches the repository for keys | `tests/codeQuality.test.ts` |
+
+Not done yet: a penetration test by an outside company and a second login factor.
 
 ## Folder structure
 

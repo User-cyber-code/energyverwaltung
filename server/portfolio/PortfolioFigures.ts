@@ -66,6 +66,7 @@ export function todayInGermany(now = new Date()): CalendarDate {
 
 /** Whole days from `from` to `to` (negative when `to` lies in the past). */
 function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  /** Date as milliseconds without time zone, so days can be subtracted. */
   const utc = (d: CalendarDate) => Date.UTC(d.year, d.month - 1, d.day);
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
@@ -182,8 +183,7 @@ export function dashboardFigures(contracts: ContractDTO[], today: CalendarDate):
 }
 
 /** Meters, running contracts, monthly cost and next deadline of one location. */
-export function locationFigures(siteName: string, contracts: ContractDTO[], today: CalendarDate): LocationFigures {
-  const atSite = contracts.filter((contract) => contract.site === siteName);
+export function locationFigures(atSite: ContractDTO[], today: CalendarDate): LocationFigures {
   const next = atSite
     .map((contract) => nextDeadline(contract, today))
     .filter((deadline): deadline is DeadlineDTO => deadline !== null)

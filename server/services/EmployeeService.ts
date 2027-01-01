@@ -12,13 +12,13 @@ import { ConflictError, ensureAllowed, NotFoundError, ValidationError } from "@/
 import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { tenants, users } from "@/server/db/schema";
+import { MIN_PASSWORD_LENGTH } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { MAX_EXTRA_ADMINS } from "@/shared/plans";
 import { AuditLog } from "./AuditLog";
 import type { InvitationService } from "./InvitationService";
 import type { AdminAccountInput, EmployeeInput } from "./inputs";
 
-const MIN_PASSWORD_LENGTH = 8;
 
 /** The company's first admin account is its owner. */
 export async function ownerIdOf(db: Database, tenantId: number): Promise<number | null> {
@@ -54,7 +54,7 @@ export class EmployeeService {
       const setsPassword = input.password.length > 0;
       if (setsPassword && input.password.length < MIN_PASSWORD_LENGTH) {
         throw new ValidationError(
-          "Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens 8 Zeichen eintragen.",
+          `Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens ${MIN_PASSWORD_LENGTH} Zeichen eintragen.`,
         );
       }
       await this.assertEmailFree(db, input.email, current?.id);

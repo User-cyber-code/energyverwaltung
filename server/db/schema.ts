@@ -111,7 +111,7 @@ export const platformInvoices = pgTable("platform_invoices", {
   service: text("service").notNull(),
   amountCents: integer("amount_cents").notNull(),
   state: text("state").notNull(),
-}).enableRLS();
+}, (t) => [index("platform_invoices_tenant_idx").on(t.tenantId)]).enableRLS();
 
 // ── Identity & access ───────────────────────────────────────────────────────
 
@@ -141,7 +141,7 @@ export const users = pgTable(
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("users_email_unique").on(t.email)],
+  (t) => [uniqueIndex("users_email_unique").on(t.email), index("users_tenant_idx").on(t.tenantId)],
 ).enableRLS();
 
 /** What a one-time link is for. */
@@ -163,7 +163,7 @@ export const invitations = pgTable("invitations", {
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}).enableRLS();
+}, (t) => [index("invitations_user_idx").on(t.userId)]).enableRLS();
 
 // ── Energy portfolio ────────────────────────────────────────────────────────
 
@@ -293,7 +293,7 @@ export const storedFiles = pgTable(
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("stored_files_tenant_idx").on(t.tenantId, t.contractId)],
+  (t) => [index("stored_files_tenant_idx").on(t.tenantId, t.contractId), index("stored_files_invoice_idx").on(t.invoiceId)],
 ).enableRLS();
 
 /**
@@ -469,6 +469,16 @@ export const auditEntries = pgTable(
   },
   (t) => [index("audit_entries_tenant_idx").on(t.tenantId, t.createdAt)],
 ).enableRLS();
+
+/**
+ * Counters of AttemptLimiter (wrong passwords, reset links, AI calls). Belongs
+ * to no customer: `key` is the limiter's name plus a hash of the address.
+ */
+export const attemptLimits = pgTable("attempt_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("attempt_limits_started_idx").on(t.startedAt)]).enableRLS();
 
 export const tenantRelations = relations(tenants, ({ one }) => ({
   plan: one(plans, { fields: [tenants.planId], references: [plans.id] }),

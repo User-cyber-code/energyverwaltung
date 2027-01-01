@@ -10,6 +10,7 @@ const KINDS = {
   invoice: { label: "Rechnung", icon: WalletCards },
 };
 
+/** Renders the search field and, while typing, the list of hits. */
 export function SearchBox({
   query,
   hits,
@@ -27,6 +28,7 @@ export function SearchBox({
   const showList = open && query.trim() !== "";
 
   useEffect(() => {
+    /** Ctrl/⌘ K puts the cursor into the search field. */
     const focusSearch = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -38,16 +40,19 @@ export function SearchBox({
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
 
+  /** New text: shows the list again with its first hit marked. */
   const change = (value: string) => {
     onQueryChange(value);
     setActive(0);
     setOpen(true);
   };
+  /** Opens a hit and closes the list. */
   const select = (hit: SearchHit) => {
     setOpen(false);
     input.current?.blur();
     onSelect(hit);
   };
+  /** Keyboard control of the list: arrows, Enter and Escape. */
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") setOpen(false);
     else if (event.key === "Enter" && showList && hits[active]) select(hits[active]);

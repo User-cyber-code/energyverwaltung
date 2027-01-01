@@ -63,6 +63,7 @@ export function NewSupplyDialog({
     note: "",
   });
   const needsApproval = !isService && (!!request || quota.used >= quota.max);
+  /** True for a required field that is still empty. */
   const isMissing = (key: keyof SupplyPointFields) => REQUIRED.some(([required]) => required === key) && !draft[key].trim();
   /** Names exactly the missing fields (the server enforces meter uniqueness again). */
   const submit = () => {

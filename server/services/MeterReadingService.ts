@@ -26,6 +26,7 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 import type { DocumentAnalyzer, UploadedDocument } from "@/server/ai/DocumentAnalyzer";
+import type { AttemptLimiter } from "@/server/auth/AttemptLimiter";
 import { PlanLimits } from "@/server/billing/PlanLimits";
 import { ensureAllowed, NotFoundError, ValidationError } from "@/server/core/errors";
 import { capabilities, type Principal } from "@/server/core/principal";
@@ -58,8 +59,6 @@ import {
   type PhotoReadingOutcome,
   type ReadingCorrection,
   type ReadingFigures,
-  type ReadingKind,
-  type ReadingSource,
   type StorageInfo,
 } from "@/shared/domain";
 import { formatReading } from "@/shared/numbers";
@@ -90,17 +89,7 @@ function toEnergyType(energy: string): EnergyType {
 type ReadingRow = typeof meterReadings.$inferSelect;
 
 /** A reading to insert or update (one per meter, day and source). */
-type NewReading = {
-  contractId: number;
-  readOn: string;
-  value: number;
-  unit: string;
-  register: string;
-  source: ReadingSource;
-  kind: ReadingKind;
-  usedForBilling: boolean | null;
-  fileId: number | null;
-};
+type NewReading = Pick<ReadingRow, "contractId" | "readOn" | "value" | "unit" | "register" | "source" | "kind" | "usedForBilling" | "fileId">;
 
 /** Differences below 1 kWh are rounding, not a wrong bill. */
 const MIN_CORRECTION = 1;
@@ -114,18 +103,20 @@ export class MeterReadingService {
     private readonly analyzer: DocumentAnalyzer,
     private readonly compressor: FileCompressor,
     private readonly changeRequests: ChangeRequestService,
+    private readonly aiLimiter: AttemptLimiter,
   ) {}
 
   /** Reads a meter photo with the AI and stores photo + reading with the matching meter. */
   async recordPhoto(principal: Principal, photo: UploadedDocument, options: MeterUploadOptions): Promise<PhotoReadingOutcome> {
     ensureAllowed(capabilities(principal).canReadMeters, DENIED.noMeterPhotos);
     if (!photo.mediaType.startsWith("image/")) throw new ValidationError("Bitte ein Foto des Zählers (JPG, PNG oder WebP) hochladen.");
-    const extracted = await this.analyzer.analyzeMeterPhoto(photo);
+    const extracted = await this.readPhoto(principal, photo);
     return this.bookPhoto(principal, photo, extracted, options);
   }
 
   /** Only reads the photo; nothing is stored. */
-  readPhoto(photo: UploadedDocument): Promise<ExtractedMeterPhoto> {
+  async readPhoto(principal: Principal, photo: UploadedDocument): Promise<ExtractedMeterPhoto> {
+    await this.aiLimiter.countAttempt(String(principal.tenantId));
     return this.analyzer.analyzeMeterPhoto(photo);
   }
 
@@ -228,6 +219,7 @@ export class MeterReadingService {
         throw new ValidationError(`Für den ${germanFromIso(readOn)} ist bereits ein Zählerfoto gespeichert.`);
       }
       const [saved] = await db.update(meterReadings).set({ readOn, value }).where(eq(meterReadings.id, readingId)).returning();
+      /** Reading as text for the history. */
       const describe = (r: ReadingRow) => `${germanFromIso(r.readOn)}: ${formatReading(r.value, 3)} ${r.unit}`;
       await AuditLog.record(db, principal, "Zählerstand korrigiert", `${contract.meter} · ${contract.site} · ${describe(reading)} → ${describe(saved)}`);
       return this.figuresOf(db, saved);
@@ -284,6 +276,7 @@ export class MeterReadingService {
     const caps = capabilities(principal);
     ensureAllowed(caps.canUpload, DENIED.noUpload);
 
+    await this.aiLimiter.countAttempt(String(principal.tenantId));
     const extracted = await this.analyzer.analyzeBillReadings(pages);
     const target = await this.target(principal, options, [extracted.meterNumber, extracted.malo]);
     if (target.status !== "ok") return { ...target, extracted };
@@ -522,6 +515,7 @@ export class MeterReadingService {
     };
   }
 
+  /** Throws when a reading is dated after today. */
   static ensureNotFuture(readOn: string): void {
     if (readOn > MeterReadingService.today()) throw new ValidationError("Das Ablesedatum darf nicht in der Zukunft liegen.");
   }

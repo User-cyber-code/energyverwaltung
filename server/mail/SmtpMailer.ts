@@ -12,6 +12,7 @@ const CRLF = "\r\n";
 
 export type SmtpSettings = { host: string; port: number; user: string; password: string };
 
+/** Base64 of a text, as SMTP wants user name, password and contents. */
 const base64 = (value: string) => Buffer.from(value, "utf8").toString("base64");
 /** Header values must not contain line breaks (header injection). */
 const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ").trim();

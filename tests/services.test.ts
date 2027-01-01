@@ -118,6 +118,9 @@ describe("ContractService: edit and delete by the customer", () => {
 
 describe("ContractService.addSupplyPoint", () => {
   it("creates the contract directly for the service team and updates the location", async () => {
+    /** Meters and running contracts of the site; how many run depends on today's date. */
+    const figures = async () => (await snapshot()).locations.find((l) => l.name === "Wohnpark Elbufer")!;
+    const before = await figures();
     const outcome = await app.services.contracts.addSupplyPoint(await app.as("service"), supplyPoint());
     expect(outcome).toBe("created");
 
@@ -128,8 +131,7 @@ describe("ContractService.addSupplyPoint", () => {
       status: "Aktiv",
       number: `LF-${year}-1513`,
     });
-    // Location figures follow the contracts: Wohnpark Elbufer had 2, now 3.
-    expect(data.locations.find((l) => l.name === "Wohnpark Elbufer")).toMatchObject({ meters: 3, contracts: 3 });
+    expect(await figures()).toMatchObject({ meters: before.meters + 1, contracts: before.contracts + 1 });
   });
 
   it("creates it directly for customers while the package has room, with the document", async () => {

@@ -10,6 +10,7 @@ import { formatDate } from "@/server/core/format";
 import { capabilities, type Principal } from "@/server/core/principal";
 import { visibleSites } from "@/server/core/visibility";
 import type { Database } from "@/server/db/client";
+import { MAX_LISTED } from "@/server/db/limits";
 import { contracts, dispatches, invoices, legalEntities, meterReadings, tenants, users } from "@/server/db/schema";
 import type { Mailer, OutgoingMail } from "@/server/mail/Mailer";
 import { billMail, billRecipient, readingMail, reminderMail, type MailText } from "@/shared/dispatchText";
@@ -95,7 +96,8 @@ export class DispatchService {
       .leftJoin(contracts, eq(contracts.id, dispatches.contractId))
       .leftJoin(invoices, eq(invoices.id, dispatches.invoiceId))
       .where(eq(dispatches.tenantId, principal.tenantId))
-      .orderBy(desc(dispatches.sentAt), desc(dispatches.id));
+      .orderBy(desc(dispatches.sentAt), desc(dispatches.id))
+      .limit(MAX_LISTED);
     return rows
       .filter(({ dispatch, contractSite, invoiceSite }) => (dispatch.kind === "rechnung" ? caps.seesAccounting : caps.seesPortfolio) && isVisible(invoiceSite ?? contractSite ?? ""))
       .map(({ dispatch }) => DispatchService.toDTO(dispatch));
@@ -103,6 +105,7 @@ export class DispatchService {
 
   // ── Helpers ───────────────────────────────────────────────────────────
 
+  /** What the portal shows of a sent mail. */
   private static toDTO(row: DispatchRow): DispatchDTO {
     const lastMail = row.remindedAt ?? row.sentAt;
     return {
@@ -149,6 +152,7 @@ export class DispatchService {
     return billRecipient(entities, tenant.billEmail, site);
   }
 
+  /** Name of the caller's company for the mail text. */
   private async companyName(principal: Principal): Promise<string> {
     const [tenant] = await this.db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, principal.tenantId));
     return tenant.name;

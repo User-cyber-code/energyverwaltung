@@ -22,8 +22,10 @@ export function matches(query: string, ...fields: (string | undefined)[]): boole
   return short.length >= 3 && fields.some((field) => field && compact(field.toLowerCase()).includes(short));
 }
 
+/** True when the query fits a contract. */
 export const contractMatches = (query: string, c: ContractDTO) =>
   matches(query, c.site, c.address, c.meter, c.malo, c.provider, c.number, c.type);
+/** True when the query fits a site. */
 export const locationMatches = (query: string, l: LocationDTO) => matches(query, l.name, l.address, l.costCenter, l.contact);
 
 /** Everything in the open customer's area (and, for LORE, the customers) that fits the query. */

@@ -15,6 +15,9 @@ export const ACCESS_MODES = ["customer", "admin", "service"] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
 
 /** Role of a regular customer user inside the customer portal. */
+/** Shortest password anybody may choose. Accounts with an older, shorter one can still sign in. */
+export const MIN_PASSWORD_LENGTH = 12;
+
 export const CUSTOMER_ROLES = ["Administrator", "Bearbeiter", "Leser", "Buchhaltung / Prüfer"] as const;
 export type CustomerRole = (typeof CUSTOMER_ROLES)[number];
 
@@ -177,7 +180,18 @@ export type LocationFieldsDTO = {
 
 export type LocationDTO = LocationFieldsDTO & LocationFigures;
 
-export type ContractDTO = {
+/** Prices, consumption and dates of a contract, as the texts people typed in. */
+export type ContractTerms = {
+  price: string;
+  base: string;
+  consumption: string;
+  cost: string;
+  start: string;
+  end: string;
+  cancellation: string;
+};
+
+export type ContractDTO = ContractTerms & {
   id: number;
   /** Business contract number shown to users, e.g. "LF-2026-1048". */
   number: string;
@@ -187,13 +201,6 @@ export type ContractDTO = {
   provider: string;
   meter: string;
   malo: string;
-  price: string;
-  base: string;
-  consumption: string;
-  cost: string;
-  start: string;
-  end: string;
-  cancellation: string;
   status: string;
   cancellationState: CancellationState;
   /** Grid operator who receives the meter readings, and its address. */
@@ -215,7 +222,7 @@ export type InvoiceDTO = {
 };
 
 /** Form "Neuen Zählpunkt & Vertrag hinzufügen". */
-export type SupplyPointFields = {
+export type SupplyPointFields = ContractTerms & {
   address: string;
   /** Name of the building when the address is new. */
   site: string;
@@ -224,13 +231,6 @@ export type SupplyPointFields = {
   malo: string;
   provider: string;
   contractNumber: string;
-  price: string;
-  base: string;
-  consumption: string;
-  cost: string;
-  start: string;
-  end: string;
-  cancellation: string;
   note: string;
 };
 
@@ -277,23 +277,22 @@ export type LegalEntityDTO = {
   meters: number;
 };
 
-/** An employee account as shown to admins. The password hash never leaves the server. */
-export type EmployeeDTO = {
+/** What every account of a company has. */
+export type AccountDTO = {
   id: number;
   firstName: string;
   lastName: string;
   email: string;
   active: boolean;
+};
+
+/** An employee account as shown to admins. The password hash never leaves the server. */
+export type EmployeeDTO = AccountDTO & {
   rights: EmployeeRights;
 };
 
 /** An admin account of the company: the owner and up to MAX_EXTRA_ADMINS further ones. */
-export type AdminAccountDTO = {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  active: boolean;
+export type AdminAccountDTO = AccountDTO & {
   /** The first admin account of the company; cannot be changed or switched off here. */
   isOwner: boolean;
 };
@@ -352,7 +351,6 @@ export type DashboardDTO = {
 export type CustomerSummaryDTO = {
   id: number;
   name: string;
-  logo: string;
   planName: string;
   monthlyPrice: string;
   /** Zählpunkte in use and the plan limit, e.g. 9 of 50. */

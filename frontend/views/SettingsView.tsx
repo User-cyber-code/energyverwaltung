@@ -48,6 +48,7 @@ function PersonRow({ name, detail, active, portfolio, accounting, editing, onEdi
 
 const ALL_RIGHTS = { portfolio: "Sichtbar", accounting: "Sichtbar", editing: "Ja" };
 
+/** Page "Einstellungen": company, accounts, package and, for LORE, the customer's access. */
 export function SettingsView({ session, capabilities, company, admins, employees, userUsage, platformInvoices, actions }: {
   session: SessionDTO;
   capabilities: Capabilities;

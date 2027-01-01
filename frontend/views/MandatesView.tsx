@@ -3,6 +3,7 @@ import { FileSignature } from "lucide-react";
 import type { LocationDTO, PowerOfAttorneyDTO } from "@/shared/domain";
 import { PageHead } from "../components/PageHead";
 
+/** Page "Vollmachten": one card per site with its signed document or the button to sign. */
 export function MandatesView({ locations, powersOfAttorney, canSign, onSign, onRevoke }: {
   locations: LocationDTO[];
   powersOfAttorney: PowerOfAttorneyDTO[];

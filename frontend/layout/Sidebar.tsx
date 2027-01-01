@@ -23,6 +23,7 @@ function showHelp(contact: ContactDTO | null): void {
   showMessage(text, { title: "Hilfe & Support", tone: "info" });
 }
 
+/** Main menu on the left; shows only the areas the user may open. */
 export function Sidebar({ open, areas, view, session, company, contact, counts, onNavigate, onOpenCompany, onLogout }: {
   /** Mobile drawer state. */
   open: boolean;

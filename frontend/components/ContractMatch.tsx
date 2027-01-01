@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Zap } from "lucide-react";
 import type { ContractDTO } from "@/shared/domain";
 
+/** Shows the contract a document was matched to and lets the user choose another one. */
 export function ContractMatch({
   contracts,
   contract,

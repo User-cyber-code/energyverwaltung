@@ -4,6 +4,7 @@ import type { AdminAccountDTO } from "@/shared/domain";
 import type { AdminAccountPayload } from "../api/portalApi";
 import { FormDialog, TextField } from "../components/FormDialog";
 
+/** Form for a further admin account of the company. */
 export function AdminAccountDialog({ admin, onClose, onSave }: {
   /** null = new admin. */
   admin: AdminAccountDTO | null;
@@ -11,6 +12,7 @@ export function AdminAccountDialog({ admin, onClose, onSave }: {
   onSave: (admin: AdminAccountPayload) => void;
 }) {
   const [draft, setDraft] = useState<AdminAccountPayload>({ id: admin?.id, firstName: admin?.firstName ?? "", lastName: admin?.lastName ?? "", email: admin?.email ?? "", active: admin?.active ?? true });
+  /** Changes single fields of the form. */
   const update = (values: Partial<AdminAccountPayload>) => setDraft((current) => ({ ...current, ...values }));
   return (
     <FormDialog

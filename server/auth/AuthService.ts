@@ -15,22 +15,31 @@ import { DEMO_USERS } from "@/server/db/seed";
 import { completeRights, CUSTOMER_ROLES, type AccessMode, type CustomerRole } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import { AttemptLimiter } from "./AttemptLimiter";
-import { passwordFingerprint, verifyPassword } from "./password";
+import { passwordFingerprint, UNUSABLE_HASH, verifyPassword } from "./password";
 import { signSession, verifySession, type SessionPayload } from "./sessionToken";
 
 type UserRow = typeof users.$inferSelect;
 
-/** Wrong passwords per address within 15 minutes. */
+/** Wrong passwords per e-mail address within 15 minutes. */
 const MAX_WRONG_PASSWORDS = 8;
+/** Logins per IP address within 15 minutes; high enough for an office that shares one address. */
+const MAX_LOGINS_PER_IP = 200;
+const LOGIN_BLOCKED = "Zu viele falsche Anmeldungen. Bitte in 15 Minuten erneut versuchen.";
 const INVALID_LOGIN = "E-Mail-Adresse oder Passwort ist nicht korrekt.";
 
 export class AuthService {
-  private readonly loginLimiter = new AttemptLimiter(MAX_WRONG_PASSWORDS, "Zu viele falsche Anmeldungen. Bitte in 15 Minuten erneut versuchen.");
+  private readonly loginLimiter: AttemptLimiter;
+  /** Stops one computer from trying one password on many accounts. */
+  private readonly ipLimiter: AttemptLimiter;
 
+  /** Sets up the two login limits: per account and per computer. */
   constructor(
     private readonly db: Database,
     private readonly config: AppConfig,
-  ) {}
+  ) {
+    this.loginLimiter = new AttemptLimiter(db, "login", MAX_WRONG_PASSWORDS, LOGIN_BLOCKED);
+    this.ipLimiter = new AttemptLimiter(db, "login-ip", MAX_LOGINS_PER_IP, LOGIN_BLOCKED);
+  }
 
   /**
    * Turns the session cookie into a Principal. Without a valid session the
@@ -50,20 +59,21 @@ export class AuthService {
     throw new UnauthorizedError();
   }
 
-  /** Verifies e-mail + password and returns a session token. */
-  async loginWithPassword(email: string, password: string): Promise<string> {
-    return this.signIn(email, password, () => true);
+  /** Verifies e-mail + password and returns a session token. `ip` = address of the caller, if known. */
+  async loginWithPassword(email: string, password: string, ip?: string): Promise<string> {
+    return this.signIn(email, password, ip, () => true);
   }
 
-  /** Checks password, account and login limit; `allowed` can exclude account types. */
-  private async signIn(email: string, password: string, allowed: (user: UserRow) => boolean): Promise<string> {
-    this.loginLimiter.ensureNotBlocked(email);
+  /** Checks login limits, password and account; `allowed` can exclude account types. */
+  private async signIn(email: string, password: string, ip: string | undefined, allowed: (user: UserRow) => boolean): Promise<string> {
+    if (ip) await this.ipLimiter.countAttempt(ip);
+    // Counted before the check, so parallel guesses cannot get past the limit.
+    await this.loginLimiter.countAttempt(email);
     const user = await this.findUserByEmail(email);
-    if (!user || !allowed(user) || !user.active || !(await verifyPassword(password, user.passwordHash))) {
-      this.loginLimiter.countAttempt(email);
-      throw new UnauthorizedError(INVALID_LOGIN);
-    }
-    this.loginLimiter.clearAttempts(email);
+    // Unknown addresses are checked against a hash nobody knows: the answer takes equally long.
+    const isCorrect = await verifyPassword(password, user?.passwordHash ?? UNUSABLE_HASH);
+    if (!user || !isCorrect || !user.active || !allowed(user)) throw new UnauthorizedError(INVALID_LOGIN);
+    await this.loginLimiter.clearAttempts(email);
     return this.issueToken(user, await this.tenantFor(user));
   }
 
@@ -72,7 +82,7 @@ export class AuthService {
    * LORE staff may pass. In demo mode any password with ≥ 6 characters
    * signs in as the demo admin (as described in the login dialog).
    */
-  async adminLogin(email: string, password: string): Promise<string> {
+  async adminLogin(email: string, password: string, ip?: string): Promise<string> {
     if (!email.includes("@") || password.length < 6) {
       throw new ValidationError("Bitte eine gültige E-Mail-Adresse und mindestens 6 Zeichen als Passwort eingeben.");
     }
@@ -80,7 +90,7 @@ export class AuthService {
       const admin = await this.requireUserByEmail(DEMO_USERS.admin.email);
       return this.issueToken(admin, admin.tenantId!);
     }
-    return this.signIn(email, password, (user) => user.accountType === "customer_admin" || user.accountType === "lore_staff");
+    return this.signIn(email, password, ip, (user) => user.accountType === "customer_admin" || user.accountType === "lore_staff");
   }
 
   /**

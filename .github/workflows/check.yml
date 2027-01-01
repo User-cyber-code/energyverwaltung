@@ -58,5 +58,19 @@ jobs:
           curl -sf -H "Cookie: $COOKIE" $U/api/portal | grep -q 1TST001 && echo "data survives a restart"
           docker stats --no-stream portal
           test "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' portal)" = "true false"
+      - name: Many users at once (200,000 meters of 10,000 companies)
+        run: |
+          start() { # name, port, processors
+            docker run -d --name "$1" --network host --memory=1g --cpus="$3" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e DATABASE_URL -e DEMO_MODE -e SESSION_SECRET -e PORT="$2" -v "$PWD:/app" -w /app node:22.13.0-slim npm start
+            for i in $(seq 1 60); do curl -sf -o /dev/null "http://localhost:$2/login" && return; sleep 1; done; return 1
+          }
+          npm run -s test:load -- --name "Half a processor, 512 MB (Render free)" --parallel 10,50,200
+          test "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' portal)" = "true false"
+          docker stop portal
+          start one 10001 1
+          npm run -s test:load -- --name "1 server with 1 processor" --servers http://localhost:10001 --parallel 50
+          start two 10002 1
+          npm run -s test:load -- --name "2 servers with 1 processor each" --servers http://localhost:10001,http://localhost:10002 --parallel 100
       - if: always()
         run: docker logs portal || true

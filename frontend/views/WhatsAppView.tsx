@@ -52,6 +52,7 @@ function MessageCard({ message, contract, onOpen, onAnswer, onDismiss }: {
   );
 }
 
+/** Page "WhatsApp": received photos, open questions, the number and its contacts. */
 export function WhatsAppView({ whatsapp, contracts, isService, canManage, demoMode, actions }: {
   whatsapp: WhatsAppDTO;
   contracts: ContractDTO[];

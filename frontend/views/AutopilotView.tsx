@@ -38,6 +38,7 @@ function PreparedCard({ title, isReady, details, mail, children }: {
   );
 }
 
+/** Page "Autopilot": last reading per meter and bills, each with its send button and status. */
 export function AutopilotView({ company, contracts, readings, invoices, entities, dispatches, canSendReadings, canSendBills, actions }: {
   company: { name: string; billEmail: string };
   contracts: ContractDTO[];

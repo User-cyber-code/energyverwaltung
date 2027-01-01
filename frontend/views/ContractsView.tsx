@@ -41,6 +41,7 @@ export function ContractsView({
   const [type, setType] = useState("Alle");
   const [status, setStatus] = useState("Alle");
   const [country, setCountry] = useState("Alle Länder");
+  /** Country of the contract's site. */
   const countryOf = (contract: ContractDTO) => countryOfSite(contract.site, places);
   /** All countries with contracts, the one with the most contracts first. */
   const contractsIn = (name: string) => allRows.filter((c) => countryOf(c) === name).length;

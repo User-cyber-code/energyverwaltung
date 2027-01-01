@@ -20,6 +20,7 @@ import { capabilities, type Principal } from "@/server/core/principal";
 import type { Database } from "@/server/db/client";
 import { invitations, tenants, users, type LinkPurpose } from "@/server/db/schema";
 import type { Mailer } from "@/server/mail/Mailer";
+import { MIN_PASSWORD_LENGTH } from "@/shared/domain";
 import { DENIED } from "@/shared/permissions";
 import type { InviteCustomerInput } from "./inputs";
 
@@ -27,7 +28,6 @@ const VALID_DAYS = 7;
 export const RESET_LINK_HOURS = 24;
 /** How long a link can be used, in hours. */
 const VALID_HOURS: Record<LinkPurpose, number> = { invitation: VALID_DAYS * 24, password_reset: RESET_LINK_HOURS };
-const MIN_PASSWORD_LENGTH = 8;
 const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen an.";
 
 /** The person an invitation is for. */

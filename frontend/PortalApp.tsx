@@ -330,6 +330,7 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   /** Opens the form a request was made with, filled in. */
   const editRequest = (request: ChangeRequestDTO) => setDialog({ kind: "newSupply", presetAddress: "", request });
 
+  /** Asks first, then deletes a request LORE has not decided yet. */
   const withdrawRequest = async (request: ChangeRequestDTO) => {
     if (await askConfirm("Antrag zurückziehen?", `${request.number} wird gelöscht und von LORE nicht mehr bearbeitet.`, "Zurückziehen")) {
       await run(() => portalApi.withdrawChangeRequest(request.id));
@@ -340,10 +341,13 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
   const deleteUpload = async (title: string, text: string, remove: () => ReturnType<typeof portalApi.deleteInvoice>) => {
     if (await askConfirm(title, `${text} Das kann nicht rückgängig gemacht werden.`, "Löschen")) await run(remove);
   };
+  /** Deletes a bill together with the readings taken from it. */
   const deleteInvoice = (invoice: InvoiceDTO) =>
     deleteUpload("Rechnung löschen?", `„${invoice.file}“ wird mit den daraus gelesenen Zählerständen gelöscht. Der Vertrag bleibt bestehen.`, () => portalApi.deleteInvoice(invoice.id));
+  /** Deletes one meter reading and its photo. */
   const deleteReading = (reading: MeterReadingDTO) =>
     deleteUpload("Zählerstand löschen?", `Der Zählerstand vom ${reading.readOn} wird${reading.fileUrl ? " mit seinem Foto" : ""} gelöscht.`, () => portalApi.deleteReading(reading.id));
+  /** Deletes a document that was filed with a contract. */
   const deleteContractFile = (file: ContractFileDTO) =>
     deleteUpload("Dokument löschen?", `„${file.fileName}“ wird gelöscht.`, () => portalApi.deleteContractFile(file.id));
 
@@ -447,14 +451,17 @@ export function PortalApp({ initialSnapshot }: { initialSnapshot: PortalSnapshot
     if (await run(() => portalApi.requestOffers(contractIds))) showRequests();
   };
 
+  /** Asks first, then discards a WhatsApp message with its file. */
   const dismissWhatsApp = async (message: WhatsAppMessageDTO) => {
     if (await askConfirm("Nachricht verwerfen?", "Die Datei wird gelöscht und nichts gebucht.", "Verwerfen")) await run(() => portalApi.dismissWhatsApp(message.id));
   };
 
+  /** Asks first, then removes a person from the customer's WhatsApp number. */
   const removeWhatsAppContact = async (contact: WhatsAppContactDTO) => {
     if (await askConfirm("Kontakt entfernen?", `${contact.name} kann danach nichts mehr an die Nummer schicken.`, "Entfernen")) await runAndClose(() => portalApi.removeWhatsAppContact(contact.id));
   };
 
+  /** Asks first, then revokes the power of attorney of one site. */
   const revokePowerOfAttorney = async ({ id, locationId }: PowerOfAttorneyDTO) => {
     const site = locations.find((location) => location.id === locationId)?.name;
     if (await askConfirm("Vollmacht widerrufen?", `LORE darf dann nicht mehr für ${site} handeln. Das Dokument bleibt als Nachweis gespeichert.`, "Widerrufen")) await run(() => portalApi.revokePowerOfAttorney(id));

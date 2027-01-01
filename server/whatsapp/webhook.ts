@@ -19,6 +19,7 @@ export type IncomingMessage = {
 
 /** Compares two texts without revealing by timing how much of them matches. */
 export function sameSecret(given: string, expected: string): boolean {
+  /** Hash with a fixed length, so the comparison takes the same time for every text. */
   const digest = (value: string) => createHmac("sha256", "compare").update(value).digest();
   return timingSafeEqual(digest(given), digest(expected));
 }

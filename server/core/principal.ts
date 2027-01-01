@@ -3,24 +3,19 @@
  * AuthService.resolvePrincipal and passed explicitly to every service method,
  * so each method knows *who* acts and *for which tenant*.
  */
-import type { AccessMode, CustomerRole, EmployeeRights, SessionDTO } from "@/shared/domain";
+import type { SessionDTO } from "@/shared/domain";
 import { capabilitiesOf, type Capabilities } from "@/shared/permissions";
 
 /** Tenant id of a LORE session before the first customer exists (ids start at 1). */
 export const NO_TENANT = 0;
 
-export type Principal = {
-  userId: number;
+/** Who the caller is: the facts the browser may know too, plus the tenant and the kind of account. */
+export type Principal = Omit<SessionDTO, "canSwitchView"> & {
   /**
    * Tenant whose data is being accessed (for LORE staff: the tenant they are
    * working on). NO_TENANT for LORE staff while the platform has no customer yet.
    */
   tenantId: number;
-  accessMode: AccessMode;
-  customerRole: CustomerRole;
-  displayName: string;
-  employeeRights: EmployeeRights | null;
-  demoMode: boolean;
   /** The account belongs to LORE, whatever view (accessMode) is chosen. */
   loreStaff: boolean;
 };

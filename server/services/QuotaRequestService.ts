@@ -76,10 +76,12 @@ export class QuotaRequestService {
 
   /** Customer: hides LORE's answer after reading it. */
   async dismiss(principal: Principal, id: number): Promise<void> {
-    await this.db
+    const dismissed = await this.db
       .update(meterQuotaRequests)
       .set({ seenAt: new Date() })
-      .where(and(eq(meterQuotaRequests.id, id), eq(meterQuotaRequests.tenantId, principal.tenantId)));
+      .where(and(eq(meterQuotaRequests.id, id), eq(meterQuotaRequests.tenantId, principal.tenantId)))
+      .returning({ id: meterQuotaRequests.id });
+    if (!dismissed.length) throw new NotFoundError("Anfrage nicht gefunden.");
   }
 
   /**

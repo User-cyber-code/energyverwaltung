@@ -5,10 +5,20 @@ import { ValidationError } from "@/server/core/errors";
 import { meterUploadOptions, type MeterUploadOptions } from "@/server/services/inputs";
 import type { NextRequest } from "next/server";
 import type { z } from "zod";
-import { parseBody, parseWith } from "./apiRoute";
+import { ensureAnnouncedSize, parseBody, parseJson, parseWith } from "./apiRoute";
 
 /** Most files accepted in one upload (e.g. the pages of a photographed bill). */
 const MAX_FILES = 10;
+/** All files of one upload together; more would not fit into the memory of a small server. */
+const MAX_FORM_BYTES = 60 * 1024 * 1024;
+
+/** Reads an upload form after checking its total size. */
+export async function readForm(request: NextRequest): Promise<FormData> {
+  ensureAnnouncedSize(request, MAX_FORM_BYTES);
+  return request.formData().catch(() => {
+    throw new ValidationError("Ungültige Anfrage.");
+  });
+}
 
 /** Returns the uploaded file of form field `field`, or null when none was sent. */
 export async function readOptionalUpload(form: FormData, field = "file"): Promise<UploadedDocument | null> {
@@ -35,14 +45,8 @@ export async function parseBodyWithFile<T extends z.ZodType>(
   if (!request.headers.get("content-type")?.startsWith("multipart/form-data")) {
     return { data: await parseBody(request, schema), file: null };
   }
-  const form = await request.formData();
-  let raw: unknown;
-  try {
-    raw = JSON.parse(String(form.get("data")));
-  } catch {
-    throw new ValidationError("Ungültige Anfrage.");
-  }
-  return { data: parseWith(schema, raw), file: await readOptionalUpload(form) };
+  const form = await readForm(request);
+  return { data: parseJson(schema, String(form.get("data"))), file: await readOptionalUpload(form) };
 }
 
 /** Checks type and size and reads the file into memory. */
@@ -60,6 +64,7 @@ async function toDocument(file: File): Promise<UploadedDocument> {
  * Empty form fields count as "not sent".
  */
 export function readMeterUploadOptions(form: FormData): MeterUploadOptions {
+  /** Value of a form field; an empty one counts as not sent. */
   const field = (name: string) => form.get(name) || undefined;
   return parseWith(meterUploadOptions, {
     contractId: field("contractId"),

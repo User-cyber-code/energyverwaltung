@@ -203,6 +203,7 @@ async function insertDemoDispatches(db: Database, tenantId: number): Promise<voi
 /** The WhatsApp number with its contacts, and grid operators for the one-click mail. */
 async function insertDemoPeople(db: Database, tenantId: number): Promise<void> {
   const sites = await db.select({ id: locations.id, name: locations.name }).from(locations).where(eq(locations.tenantId, tenantId));
+  /** Ids of the demo sites with these names. */
   const idsOf = (...names: string[]) => sites.filter((site) => names.includes(site.name)).map((site) => site.id);
   const t = { tenantId };
 

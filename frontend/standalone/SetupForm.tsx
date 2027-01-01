@@ -1,31 +1,22 @@
 "use client";
 
 /** First start: creates the first LORE account, then opens the empty customer overview. */
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { portalApi } from "@/frontend/api/portalApi";
+import { MIN_PASSWORD_LENGTH } from "@/shared/domain";
 import { AuthLayout, FormError, PasswordField } from "./AuthLayout";
+import { openPortal, useSubmit } from "./useSubmit";
 
 /** Renders name, e-mail and password of the first LORE administrator. */
 export function SetupForm() {
   const [draft, setDraft] = useState({ firstName: "", lastName: "", email: "", password: "" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   /** Updates one form field. */
   const update = (key: keyof typeof draft, value: string) => setDraft((current) => ({ ...current, [key]: value }));
 
-  /** Creates the account; the server signs it in at once. */
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await portalApi.createFirstAdmin(draft);
-      window.location.assign("/");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Das Konto konnte nicht angelegt werden.");
-      setBusy(false);
-    }
-  };
+  const { busy, error, submit } = useSubmit(async () => {
+    await portalApi.createFirstAdmin(draft); // the server signs the new account in at once
+    return openPortal();
+  }, "Das Konto konnte nicht angelegt werden.");
 
   return (
     <AuthLayout>
@@ -44,7 +35,7 @@ export function SetupForm() {
         </div>
         <label htmlFor="setup-email">E-Mail-Adresse</label>
         <input id="setup-email" type="email" autoComplete="username" value={draft.email} onChange={(e) => update("email", e.target.value)} required />
-        <PasswordField id="setup-password" label="Passwort (mind. 12 Zeichen)" autoComplete="new-password" minLength={12} value={draft.password} onChange={(value) => update("password", value)} required />
+        <PasswordField id="setup-password" label={`Passwort (mind. ${MIN_PASSWORD_LENGTH} Zeichen)`} autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} value={draft.password} onChange={(value) => update("password", value)} required />
         <FormError message={error} />
         <button className="primary" type="submit" disabled={busy}>{busy ? "Wird angelegt …" : "Konto anlegen"}</button>
       </form>

@@ -7,6 +7,7 @@ import type { CustomerSummaryDTO } from "@/shared/domain";
 /** From this number of customers on, a search field helps. */
 const SEARCH_FROM = 6;
 
+/** Lets LORE open the portal as the customer or its admin sees it. */
 export function CustomerViewDialog({
   mode,
   customers,

@@ -11,6 +11,7 @@ import { normalizePhone } from "@/shared/phone";
 import { REQUESTABLE_FIELDS } from "@/shared/recordFields";
 import { z } from "zod";
 import {
+  MIN_PASSWORD_LENGTH,
   ACCESS_MODES,
   CANCELLATION_STATES,
   CUSTOMER_ROLES,
@@ -32,6 +33,9 @@ const optionalEmail = z.union([z.literal(""), z.string().trim().toLowerCase().em
 /** Sites a person is limited to; null = all sites. */
 const locationIds = z.array(z.number().int().positive()).max(5000).nullable().default(null);
 
+/** Prices, consumption and dates: the same for a contract and a new meter. */
+const contractTerms = { price: text, base: text, consumption: text, cost: text, start: text, end: text, cancellation: text };
+
 export const contractInput = z.object({
   number: requiredText("Bitte eine Vertragsnummer eintragen."),
   site: requiredText("Bitte einen Standort eintragen."),
@@ -40,13 +44,7 @@ export const contractInput = z.object({
   provider: text,
   meter: requiredText("Bitte eine Zählernummer eintragen."),
   malo: text,
-  price: text,
-  base: text,
-  consumption: text,
-  cost: text,
-  start: text,
-  end: text,
-  cancellation: text,
+  ...contractTerms,
   status: z.string().trim().default("Aktiv"),
   cancellationState: z.enum(CANCELLATION_STATES).default("Nicht gekündigt"),
   gridOperator: text,
@@ -91,13 +89,7 @@ export const supplyPointInput = z.object({
   provider: requiredText("Bitte den Anbieter eintragen."),
   malo: text,
   contractNumber: text,
-  price: text,
-  base: text,
-  consumption: text,
-  cost: text,
-  start: text,
-  end: text,
-  cancellation: text,
+  ...contractTerms,
   note: z.string().trim().max(2000).default(""),
 });
 export type SupplyPointInput = z.infer<typeof supplyPointInput>;
@@ -120,7 +112,7 @@ export const companyProfileInput = z.object({
 export type CompanyProfileInput = z.infer<typeof companyProfileInput>;
 
 const EMPLOYEE_MESSAGE =
-  "Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens 8 Zeichen eintragen.";
+  `Bitte Vorname, Nachname, eine gültige E-Mail-Adresse und ein Passwort mit mindestens ${MIN_PASSWORD_LENGTH} Zeichen eintragen.`;
 
 export const employeeInput = z.object({
   /** Set when editing an existing employee; missing for a new one. */
@@ -316,7 +308,7 @@ export const firstAdminInput = z.object({
   firstName: requiredText("Bitte Vorname eintragen."),
   lastName: requiredText("Bitte Nachname eintragen."),
   email: z.string().trim().toLowerCase().email("Bitte eine gültige E-Mail-Adresse eintragen."),
-  password: z.string().min(12, "Das Passwort muss mindestens 12 Zeichen haben.").max(200),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen haben.`).max(200),
 });
 export type FirstAdminInput = z.infer<typeof firstAdminInput>;
 
